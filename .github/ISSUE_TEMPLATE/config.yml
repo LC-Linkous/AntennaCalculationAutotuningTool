@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Optimizer algorithm behaviour (not the AntennaCAT wiring)
+    url: https://github.com/LC-Linkous?tab=repositories&q=python&type=source
+    about: Convergence, parameters, or math of a specific optimizer belong in that optimizer's own repository (pso_python, cat_swarm_python, chicken_swarm_python, multi_glods_python, bayesian_optimization_python, sweep_python, ...). Use "Optimizer issue" here only when AntennaCAT's controller/GUI is at fault.

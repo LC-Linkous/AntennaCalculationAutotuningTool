@@ -1,0 +1,22 @@
+name: "Documentation"
+description: "Something in the README, wiki, docstrings or in-app help is missing, wrong or unclear."
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where?
+      placeholder: "README § Installation; docs/ancat_format.md; Settings page tooltip; …"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong or missing?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested wording (optional)

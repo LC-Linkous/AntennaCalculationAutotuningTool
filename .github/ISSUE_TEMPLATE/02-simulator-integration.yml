@@ -1,0 +1,118 @@
+name: "EM simulator integration"
+description: "Script generation, launching, or reading results from ANSYS HFSS, CST, EMPIRE, FEKO or COMSOL fails or is wrong."
+title: "[<SIMULATOR>]: "
+labels: ["simulator-integration", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Integration bugs are almost always version-specific. The simulator **name and exact version** are the two most important fields here.
+
+  - type: dropdown
+    id: simulator
+    attributes:
+      label: Simulator
+      options:
+        - ANSYS HFSS (Electronics Desktop)
+        - CST Studio Suite
+        - EMPIRE XPU
+        - Altair FEKO
+        - COMSOL Multiphysics
+        - Other / not listed
+    validations:
+      required: true
+
+  - type: input
+    id: sim-version
+    attributes:
+      label: Simulator version
+      placeholder: "e.g. ANSYS Electronics Desktop 2024 R2 (24.2), Student edition"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: license
+    attributes:
+      label: License type
+      options:
+        - Commercial
+        - Academic / research
+        - Student (free) edition
+        - Don't know
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where does it fail?
+      options:
+        - Detecting / configuring the simulator in Settings
+        - Generating the design script (template)
+        - Generating the simulation / analysis setup script
+        - Generating the report / export script
+        - Launching the simulator (process does not start, wrong executable, licensing)
+        - Simulator runs but errors on the generated script
+        - Results file not written / not parsed back into AntennaCAT
+        - Parameter edit / re-run between optimizer iterations
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Steps, expected result, actual result.
+    validations:
+      required: true
+
+  - type: textarea
+    id: generated-script
+    attributes:
+      label: Generated script (the failing part)
+      description: |
+        From `<project>/output/scripts/`. Paste the lines around the failure. If a number looks odd (e.g. `np.float64(3.5)`, `[3.5]`, `nan`, or a unit missing) say so — that class of bug is tracked specifically.
+      render: python
+
+  - type: textarea
+    id: sim-error
+    attributes:
+      label: Simulator-side error
+      description: The message shown by the simulator itself (message window, its log, or the script console).
+      render: text
+
+  - type: textarea
+    id: ancat-log
+    attributes:
+      label: antennaCAT.log excerpt
+      render: text
+
+  - type: textarea
+    id: design
+    attributes:
+      label: Design being generated
+      description: Antenna type, frequency, substrate/layers, and any custom edits. Or attach the `.ancat` (rename to `.zip`).
+      placeholder: "Rectangular patch, 2.45 GHz, FR4 1.6 mm, inset feed; one conductor layer"
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        AntennaCAT version / commit:
+        OS:
+        Python:
+        numpy:
+        pandas:
+        wxPython:
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: The simulator opens and runs a trivial project on its own (i.e. the simulator install itself works).
+          required: true
+        - label: The simulator path in **Settings** points at the right executable for this version.
+          required: true

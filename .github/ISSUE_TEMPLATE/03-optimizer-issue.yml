@@ -1,0 +1,123 @@
+name: "Optimizer issue (AntennaCAT wiring)"
+description: "Selecting, configuring, running, pausing, resuming or saving an optimizer fails inside AntennaCAT."
+title: "[Optimizer]: "
+labels: ["optimizer", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Is it AntennaCAT or the algorithm?**
+        The optimizers are developed and tested in their own repositories (pso_python, cat_swarm_python, chicken_swarm_python, multi_glods_python, bayesian_optimization_python, sweep_python, …). If the same behaviour reproduces with that repo's `main_test.py`, please file it **there**. Use this form when the problem is in AntennaCAT's controller, GUI panel, parameter hand-off, surrogate wiring, or project save/resume of optimizer state.
+
+  - type: dropdown
+    id: optimizer
+    attributes:
+      label: Optimizer
+      options:
+        - PSO (basic)
+        - PSO (python, time-modulated)
+        - PSO (quantum)
+        - Cat swarm
+        - Sand cat swarm
+        - Cat swarm (quantum)
+        - Chicken swarm
+        - Chicken swarm (2015 improved)
+        - Chicken swarm (quantum)
+        - MultiGLODS
+        - Bayesian
+        - Grid sweep
+        - Random sweep
+        - Several / all
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surrogate
+    attributes:
+      label: Surrogate model (if enabled)
+      options:
+        - None
+        - Radial basis function network
+        - Gaussian process
+        - Kriging
+        - Polynomial regression
+        - Polynomial chaos expansion
+        - KNN regression
+        - Decision tree regression
+    validations:
+      required: true
+
+  - type: input
+    id: internal
+    attributes:
+      label: Internal optimizer for the surrogate (if enabled)
+      placeholder: "e.g. PSO (basic)"
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where does it fail?
+      options:
+        - Optimizer panel (fields, validation, "Apply")
+        - Parameters not reaching the controller (wrong value / type / shape)
+        - First run / configuration (unpackOptimizerParameters)
+        - Stepping (crash or logged error mid-run)
+        - Convergence / completion check (never stops, stops immediately)
+        - Surrogate silently not used (no fit happens)
+        - Pause / Stop / Resume
+        - Export State / Import State (JSON)
+        - Saving or reopening a project mid-run (checkpoint)
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: reproduces-standalone
+    attributes:
+      label: Does it reproduce in the optimizer's own repository?
+      options:
+        - "No — only inside AntennaCAT (right place for this issue)"
+        - "Yes — also in the standalone repo (please file it there and link here)"
+        - "Haven't checked"
+    validations:
+      required: true
+
+  - type: textarea
+    id: params
+    attributes:
+      label: Optimizer parameters
+      description: Everything on the optimizer panel (bounds, targets, thresholds, population, iterations, tolerance, model settings). A screenshot of the panel is fine.
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the iteration count when it failed, and the status bar text. Note that most optimizer errors are **logged, not raised** — check `antennaCAT.log` for `ERROR` lines even if the GUI kept going.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: antennaCAT.log excerpt (ERROR / WARNING lines)
+      render: text
+
+  - type: textarea
+    id: state
+    attributes:
+      label: Exported optimizer state (optional)
+      description: Optimizer page → Export State writes a JSON file; attach it if the problem concerns resume/import.
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        AntennaCAT version / commit:
+        numpy:
+        pandas:
+        Python / OS:
+    validations:
+      required: true

@@ -1,0 +1,64 @@
+name: "Project file (.ancat) problem"
+description: "A project will not open, loses settings on reopen, cannot be moved between computers, or is from an older AntennaCAT."
+title: "[Project file]: "
+labels: ["project-file", "needs-triage"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem?
+      options:
+        - Will not open (error dialog / validation failure)
+        - Opens, but settings are missing or wrong afterwards
+        - Opens on the computer that saved it, not on another one
+        - Older (pickle-format) project will not import
+        - Save / Save As fails or writes a bad file
+        - Resume after reopen does not continue the optimizer
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: saved-with
+    attributes:
+      label: Saved with (AntennaCAT version / commit)
+      placeholder: "If you know. Older than 2026 = legacy pickle format."
+    validations:
+      required: true
+
+  - type: input
+    id: opened-with
+    attributes:
+      label: Opened with (AntennaCAT version / commit)
+    validations:
+      required: true
+
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation / error message
+      description: The text of the "Could not open project" dialog, or the `[error]`/`[warning]` lines from `antennaCAT.log`. If you can, also paste `manifest.json` (rename the `.ancat` to `.zip` to look inside).
+      render: text
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Steps; what was in the project; whether the folder was moved/renamed/copied between the save and the open.
+    validations:
+      required: true
+
+  - type: textarea
+    id: file
+    attributes:
+      label: The project file (optional but very helpful)
+      description: Rename to `.zip` and attach. It holds your design parameters, optimizer settings and generated scripts; it does **not** hold simulator install paths or license info. Strip anything you'd rather not share.
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        OS (saving machine):
+        OS (opening machine, if different):
+        numpy / pandas:

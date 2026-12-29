@@ -1,0 +1,97 @@
+name: "Bug report"
+description: "Something in AntennaCAT crashes, hangs, or produces a wrong result (GUI, design calculator, project files, install)."
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If the problem is specific to one EM simulator (HFSS/CST/EMPIRE/FEKO/COMSOL), an optimizer, or a project file, please use the dedicated form instead — it asks for the right details. Not sure it is a bug at all? Use "Question / usage help".
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - GUI / page navigation
+        - Design calculator / antenna templates
+        - Project file (.ancat) save / open / resume
+        - Batch runs / data collection
+        - Installation / dependencies
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+      placeholder: |
+        1. New project → Design page → rectangular patch, 2.45 GHz, FR4 …
+        2. Clicked "Save As"
+        3. Expected a project file; got a 3-line text file / an exception / …
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt
+      description: |
+        Paste the relevant part of `antennaCAT.log` (next to `main.py`) or the console traceback. The last ~50 lines before the error are usually enough.
+      render: text
+
+  - type: input
+    id: version
+    attributes:
+      label: AntennaCAT version / commit
+      description: Shown in the window title, or `git rev-parse --short HEAD`.
+      placeholder: "2025.1.1 / dev @ cb7aac4"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How are you running it?
+      options:
+        - From source (python src/main.py)
+        - Packaged build (.exe / installer)
+        - Other (say in the description)
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Paste the output of the command below (one line each).
+      value: |
+        <!-- python -c "import sys, platform, numpy, pandas, wx, matplotlib; print(platform.platform()); print(sys.version); print('numpy', numpy.__version__); print('pandas', pandas.__version__); print('wx', wx.version()); print('matplotlib', matplotlib.__version__)" -->
+        OS:
+        Python:
+        numpy:
+        pandas:
+        wxPython:
+        matplotlib:
+    validations:
+      required: true
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Project file / screenshots (optional)
+      description: |
+        A minimal `.ancat` that reproduces the problem is the fastest route to a fix. Rename it to `.zip` to attach. **Check it first** — the project file contains your design parameters and generated scripts (it never contains simulator install paths or licenses).
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues.
+          required: true
+        - label: I am on the latest `dev` (or the latest release) and the problem still occurs.
+        - label: This is not specific to one EM simulator or one optimizer (otherwise use those forms).

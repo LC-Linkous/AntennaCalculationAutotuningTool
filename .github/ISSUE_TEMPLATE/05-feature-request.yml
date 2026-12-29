@@ -1,0 +1,47 @@
+name: "Feature request"
+description: "A new antenna template, simulator, optimizer, metric, or workflow improvement."
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type
+      options:
+        - New antenna / design template
+        - New EM simulator or simulator version
+        - New optimizer or surrogate model
+        - New metric / report / export
+        - Workflow or GUI improvement
+        - Developer experience (tests, packaging, CI)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do that you can't today?
+      description: The task, not the solution. "I want to sweep substrate thickness and frequency together and export S11 for each" beats "add a 2-D sweep button".
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution (optional)
+
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Papers, simulator documentation, an existing script you use by hand, screenshots of the workflow elsewhere.
+
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you be willing to contribute this?
+      options:
+        - "Yes, with some guidance"
+        - "Yes, I can do it independently"
+        - "No"

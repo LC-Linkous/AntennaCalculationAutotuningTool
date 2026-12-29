@@ -1,0 +1,21 @@
+name: "Question / usage help"
+description: "Not sure it's a bug? Ask here. Questions are handled in issue comments."
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do, and where are you stuck?
+      description: Include the antenna/design, the simulator, and the optimizer if they matter to the question.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried / read so far?
+      description: README sections, docs/, other issues.
+  - type: input
+    id: version
+    attributes:
+      label: AntennaCAT version / commit
