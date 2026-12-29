@@ -60,6 +60,10 @@ class MainPanel(wx.Panel):
     def btnOpenProjectClicked(self, evt=None):
         self.parent.btnOpenProjectClicked(evt)
 
+    def getOptimizerIntegrator(self):
+        # used by gui_main so project Save can include the optimizer checkpoint
+        return getattr(self.panel_optimizer, "OI", None)
+
     def applyLoadedProjectSettings(self):
         # load recent projects on the home page - TODO
         ne = self.panel_project.applyLoadedProjectSettings(self.PC) 

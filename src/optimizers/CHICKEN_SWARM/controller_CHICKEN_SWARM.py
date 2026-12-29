@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from optimizers.CHICKEN_SWARM.chicken_swarm_python.chicken_swarm import swarm
 from optimizers.CHICKEN_SWARM.chicken_swarm_python.constr_default import constr_default
+from helper_func.numeric_boundary import to_scalar, to_int, to_bool  # numpy-2.x boundary (Phase 1)
 
 
 class CONTROLLER_CHICKEN_SWARM():
@@ -48,7 +49,7 @@ class CONTROLLER_CHICKEN_SWARM():
 
     def set_import_configuration(self, import_df):
         # passes in dataframe
-        return self.optimizer.import_swarm()
+        return self.optimizer.import_swarm(import_df)
     
 
 ####################################################
@@ -78,22 +79,22 @@ class CONTROLLER_CHICKEN_SWARM():
         self.LB = [list(optimizerParams['lower_bounds'][0])]               # Lower boundaries
         self.UB = [list(optimizerParams['upper_bounds'][0])]               # Upper boundaries
         self.TARGETS = list(optimizerParams['target_values'][0])           # Target values for output
-        TOL = float(optimizerParams['tolerance'][0])                       # Convergence Tolerance       
-        MAXIT = int(optimizerParams['max_iterations'][0])                  # Maximum allowed iterations 
-        BOUNDARY = int(optimizerParams['boundary'][0])                     # int boundary 1 = random,      2 = reflecting
+        TOL = to_scalar(optimizerParams['tolerance'])                       # Convergence Tolerance       
+        MAXIT = to_int(optimizerParams['max_iterations'])                  # Maximum allowed iterations 
+        BOUNDARY = to_int(optimizerParams['boundary'])                     # int boundary 1 = random,      2 = reflecting
                                                                            #              3 = absorbing,   4 = invisible
 
-        RN = int(optimizerParams['rooster_number'][0])              # Number of roosters in swarm
-        HN = int(optimizerParams['hen_number'][0])                  # Number of hens (no chicks) in swarm
-        MN = int(optimizerParams['mother_number'][0])               # Number of hens with chicks in the swarm
-        CN = int(optimizerParams['chick_number'][0])                # Total number of chicks in swarm
-        G = int(optimizerParams['generation'][0])                   # Generation length. Reorganize groups every G steps
+        RN = to_int(optimizerParams['rooster_number'])              # Number of roosters in swarm
+        HN = to_int(optimizerParams['hen_number'])                  # Number of hens (no chicks) in swarm
+        MN = to_int(optimizerParams['mother_number'])               # Number of hens with chicks in the swarm
+        CN = to_int(optimizerParams['chick_number'])                # Total number of chicks in swarm
+        G = to_int(optimizerParams['generation'])                   # Generation length. Reorganize groups every G steps
 
 
-        DECIMALS = int(optimizerParams['numerical_precision'][0])
+        DECIMALS = to_int(optimizerParams['numerical_precision'])
         THRESHOLD = list(optimizerParams['target_threshold'][0])          # Threshold symbols ["=", "≤", "≥"]
 
-        self.useSurrogateModel = optimizerParams['use_surrogate_bool'][0]   # UPDATE THIS IN THE UI. The model is set up from an external call, (where the swarm obj is created)
+        self.useSurrogateModel = to_bool(optimizerParams['use_surrogate_bool'])   # UPDATE THIS IN THE UI. The model is set up from an external call, (where the swarm obj is created)
         self.out_vars = len(self.TARGETS)
         #convert threshold from symbolics to ints:
         threshold_dict = {"=": 0, "≤": 1, "<": 1, "≥": 2, ">":2}
@@ -116,8 +117,8 @@ class CONTROLLER_CHICKEN_SWARM():
             # parent call to get the inner op 
             try:
                 # get settings from the panel where the optimizer was configured
-                self.sm_tol = float(optimizerParams['sm_tolerance'][0])
-                self.sm_maxit = int(optimizerParams['sm_max_iterations'][0])
+                self.sm_tol = to_scalar(optimizerParams['sm_tolerance'])
+                self.sm_maxit = to_int(optimizerParams['sm_max_iterations'])
 
                 # get the NAME of the internal optimizer
                 sm_optimizer_name = optimizerParams['sm_optimizer_name'][0] #example: OPT_SAND_CAT_SWARM var
@@ -206,30 +207,38 @@ class CONTROLLER_CHICKEN_SWARM():
     def get_optimized_outs(self):
         return self.optimizer.get_optimized_outs()
     
-# ######################################################
-# # SURROGATE MODEL APPROXIMATOR FUNCS
-# ######################################################
+######################################################
+# SURROGATE MODEL APPROXIMATOR FUNCS
+######################################################
 
-#     def fit_model(self, x, y):
-#         # call out to parent class to use surrogate model
-#         self.sm_approx.fit(x,y)
+    def fit_model(self, x, y):
+        # call out to parent class to use surrogate model
+        self.sm_approx.fit(x,y)
         
 
-#     def model_predict(self, x, output_size=None):
-#         # call out to parent class to use surrogate model
-#         #'mean' is regressive definition. not statistical
-#         #'variance' only applies for some surrogate models
+    def model_predict(self, x, output_size=None):
+        # call out to parent class to use surrogate model
+        #'mean' is regressive definition. not statistical
+        #'variance' only applies for some surrogate models
 
-#         if output_size == None:
-#             output_size = self.out_vars
+        if output_size == None:
+            output_size = self.out_vars
 
-#         mean, noErrors = self.sm_approx.predict(x, output_size)
-#         return mean, noErrors
+        # The base optimizer passes ONE candidate as a 1-D (n_dims,) vector, but
+        # every surrogate model treats axis 0 as the SAMPLE axis. Promote to a
+        # (1, n_dims) row so a 2-D problem yields 1 prediction, not 2.
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        mean, noErrors = self.sm_approx.predict(x, output_size)
+        if noErrors:
+            mean = np.asarray(mean, dtype=float).reshape(-1)
+            if output_size is not None and mean.size != int(output_size):
+                noErrors = False
+        return mean, noErrors
 
 
-#     def model_get_variance(self):
-#         variance = self.sm_approx.calculate_variance()
-#         return variance
+    def model_get_variance(self):
+        variance = self.sm_approx.calculate_variance()
+        return variance
 
  
 
@@ -290,18 +299,18 @@ class CONTROLLER_CHICKEN_SWARM():
         # this can be streamlined in the next release after the surrogate modeling features are more developed
 
 
-        BOUNDARY = int(optimizerParams['sm_boundary'][0])                  # int boundary 1 = random,      2 = reflecting
+        BOUNDARY = to_int(optimizerParams['sm_boundary'])                  # int boundary 1 = random,      2 = reflecting
                                                                            #              3 = absorbing,   4 = invisible
 
-        RN = int(optimizerParams['sm_rooster_number'][0])           # Number of roosters in swarm
-        HN = int(optimizerParams['sm_hen_number'][0])               # Number of hens (no chicks) in swarm
-        MN = int(optimizerParams['sm_mother_number'][0])            # Number of hens with chicks in the swarm
-        CN = int(optimizerParams['sm_chick_number'][0])             # Total number of chicks in swarm
-        G = int(optimizerParams['sm_generation'][0])                # Generation length. Reorganize groups every G steps
+        RN = to_int(optimizerParams['sm_rooster_number'])           # Number of roosters in swarm
+        HN = to_int(optimizerParams['sm_hen_number'])               # Number of hens (no chicks) in swarm
+        MN = to_int(optimizerParams['sm_mother_number'])            # Number of hens with chicks in the swarm
+        CN = to_int(optimizerParams['sm_chick_number'])             # Total number of chicks in swarm
+        G = to_int(optimizerParams['sm_generation'])                # Generation length. Reorganize groups every G steps
 
-        INIT_SAMPLES = int(optimizerParams['sm_init_samples'][0])
+        INIT_SAMPLES = to_int(optimizerParams['sm_init_samples'])
         SURROGATE_MODEL = optimizerParams['sm_model_name'][0]#swapped to the written out name. int kept until cleanup
-        # SURROGATE_MODEL = int(optimizerParams['sm_surrogate_model'][0]) # integer representation of surrogate model (for later variations)
+        # SURROGATE_MODEL = to_int(optimizerParams['sm_surrogate_model']) # integer representation of surrogate model (for later variations)
         #                                                                 #0 = RBF network, 1 = Gaussian process, 2 = Kriging
         #                                                                 #3 = Polynomial regression, 4 = polynomial chaos expansion,
         #                                                                 #5 = KNN regression, 6 = Decision Tree Regression

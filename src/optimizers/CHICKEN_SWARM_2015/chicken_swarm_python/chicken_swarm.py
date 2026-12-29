@@ -15,7 +15,7 @@ from numpy.random import Generator, MT19937
 import sys
 import logging
 logger = logging.getLogger(__name__)
-np.seterr(all='raise')
+np.seterr(all='raise', under='ignore')  # NOTE: process-wide. underflow is never an error here (1-D chicken swarm hit it)
 
 
 class swarm:
@@ -182,10 +182,9 @@ class swarm:
             self.chicken_info = np.array([0, 0, -1])
 
             #randomly initialize the positions 
-            self.M = np.vstack(np.multiply(self.rng.random((np.max([heightl, 
-                                                                     widthl]),1)), 
-                                                                     variation) + 
-                                                                     lbound)    
+            # first particle as a (1, n_dims) row -- the (n_dims, 1) shape used previously
+            # broadcast to an (n_dims, n_dims) block and left a phantom extra row in M
+            self.M = np.round(np.array(np.multiply(self.rng.random((1,np.max([heightl, widthl]))), variation)+lbound), self.number_decimals)
 
 
             if NO_OF_PARTICLES > 1:

@@ -18,7 +18,7 @@ from numpy.random import Generator, MT19937, shuffle
 import sys
 import logging
 logger = logging.getLogger(__name__)
-np.seterr(all='raise')
+np.seterr(all='raise', under='ignore')  # NOTE: process-wide. underflow is never an error here (1-D chicken swarm hit it)
 
 
 class swarm:

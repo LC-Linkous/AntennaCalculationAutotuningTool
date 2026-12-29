@@ -124,7 +124,7 @@ class SettingsPage(wx.Panel):
                 pathname = fileDialog.GetPath()
                 try:
                     acp = AntennaCATProject(self.DC, self.PC, self.SO)
-                    acp.saveProject(pathname) #createNewProject(pathname)
+                    acp.saveAsProject(pathname)
                 except Exception as e:
                     logger.error("ERROR saving in page_settings.py")
                     logger.error(e)

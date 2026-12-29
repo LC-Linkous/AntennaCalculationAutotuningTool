@@ -45,7 +45,7 @@ class DecisionTreeRegression:
 
     def _build_tree(self, X, Y, depth):
         if depth == self.max_depth or self._check_uniform(Y):
-            return np.mean(Y)  # Leaf node, return mean of Y
+            return np.mean(Y, axis=0)  # Leaf node: per-output mean (shape (k,)), so multi-output problems get k values
 
         num_features = X.shape[1]
         best_feature, best_split_value = None, None
@@ -66,7 +66,7 @@ class DecisionTreeRegression:
                         best_split_value = value
 
         if best_feature is None:
-            return np.mean(Y)  # Leaf node, return mean of Y
+            return np.mean(Y, axis=0)  # Leaf node: per-output mean (shape (k,)), so multi-output problems get k values
 
         left_mask = X[:, best_feature] <= best_split_value
         right_mask = X[:, best_feature] > best_split_value
@@ -108,7 +108,7 @@ class DecisionTreeRegression:
 
     
     def _traverse_tree(self, x, node):
-        if isinstance(node, (float, int)):
+        if not isinstance(node, dict):   # leaf. (isinstance(node, (float, int)) missed np.float32 and vector leaves)
             return node
 
         feature = node['feature']

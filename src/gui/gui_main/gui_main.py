@@ -76,7 +76,7 @@ class GFrame(wx.Frame):
         self.Destroy()
     
     def saveProject(self):
-        acp = AntennaCATProject(self.DC, self.PC, self.SO)
+        acp = AntennaCATProject(self.DC, self.PC, self.SO, OO=self.panel_mainUI.getOptimizerIntegrator())
         acp.saveProject() 
 
     def saveAsProject(self):
@@ -88,7 +88,7 @@ class GFrame(wx.Frame):
                 return   # user cancelled
             pathname = fileDialog.GetPath()
             try:
-                acp = AntennaCATProject(self.DC, self.PC, self.SO)
+                acp = AntennaCATProject(self.DC, self.PC, self.SO, OO=self.panel_mainUI.getOptimizerIntegrator())
                 acp.saveAsProject(pathname)
                 logger.info("project saved")
             except Exception as e:
@@ -148,25 +148,71 @@ class GFrame(wx.Frame):
 
     def openProjectCheck(self, pathname):
         # called by the open file btn and clicking recent from panel
-        logger.info("open project selected. this functionality is still in progress")
-        # check that project file and needed directories exist
+        logger.info("open project selected")
         acp = AntennaCATProject(self.DC, self.PC, self.SO)
-        acp.openExistingProject(pathname) #sets PC, DC, and SO
+        ok = acp.openExistingProject(pathname) #sets PC, DC, and SO -- only if the file validates
+        if not ok:
+            msg = "Could not open project:\n" + str(acp.lastError or pathname)
+            logger.error(msg)
+            wx.MessageBox(msg, 'Open Project', wx.OK | wx.ICON_ERROR)
+            return
 
-       
+        if acp.openedLegacyProject():
+            msg = ("This project uses the old (pickle) AntennaCAT format.\n"
+                   "It has been loaded. Save it to upgrade to the new .ancat format.")
+            logger.warning("legacy project opened: " + pathname)
+            wx.MessageBox(msg, 'Legacy project', wx.OK | wx.ICON_INFORMATION)
+
+        if self.PC.getSimulationSoftwarePath() in (None, ""):
+            # machine-local setting is not stored in the project (portable format)
+            msg = ("No EM simulation software path is configured on this computer for "
+                   + str(self.PC.getSimulationSoftware()) + ".\nSet it in Settings.")
+            logger.warning(msg)
+            wx.MessageBox(msg, 'Simulation software', wx.OK | wx.ICON_WARNING)
+
         #apply settings - this is where the bulk of the work is still happening Jul. 2025
-        noError = True
-        ne = self.applyLoadedProjectSettings()
+        noError = self.applyLoadedProjectSettings()
+
+        # Resume semantics (build plan 2.5): project saved mid-run?
+        checkpoint = acp.getOptimizerCheckpoint()
+        if checkpoint is not None and acp.getRunStatus() == "in_progress":
+            self.offerResumeFromCheckpoint(checkpoint)
 
         if noError == False:
             # there's been an error, likely with the import of the EM sim software path
-            # open first view to settings and have a pop up with a note of the error
-
-            pass
-
+            # open settings so the user can fix it
+            self.panel_btnMenu.btnSettingsClicked()
         else:
             # trigger design button push to show design page as first page
             self.panel_btnMenu.btnDesignClicked()            
+
+    def offerResumeFromCheckpoint(self, checkpoint):
+        """Three-way choice for a project saved mid-optimization."""
+        OI = self.panel_mainUI.getOptimizerIntegrator()
+        if OI is None:
+            return
+        it = None
+        try:
+            it = int(checkpoint.get("iter", [None])[0])
+        except Exception:
+            pass
+        msg = ("This project was saved while an optimization was in progress"
+               + (f" (iteration {it})." if it is not None else ".")
+               + "\n\nYes: RESUME from the saved checkpoint when Run is pressed."
+               + "\nNo: START OVER with the saved optimizer settings."
+               + "\nCancel: view only (do not touch optimizer state).")
+        dlg = wx.MessageDialog(None, msg, 'Resume optimization?',
+                               wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION)
+        result = dlg.ShowModal()
+        dlg.Destroy()
+        if result == wx.ID_YES:
+            OI.pendingCheckpoint = checkpoint
+            logger.info("user action: resume optimizer from project checkpoint")
+        elif result == wx.ID_NO:
+            OI.pendingCheckpoint = None
+            logger.info("user action: start optimizer over")
+        else:
+            logger.info("user action: view only")
 
     def applyLoadedProjectSettings(self):
         # no PC pass bc it calls UP

@@ -17,7 +17,7 @@ from numpy.random import Generator, MT19937
 import sys
 import logging
 logger = logging.getLogger(__name__)
-np.seterr(all='raise')
+np.seterr(all='raise', under='ignore')  # NOTE: process-wide. underflow is never an error here (1-D chicken swarm hit it)
 
 
 class sweep:
@@ -288,7 +288,7 @@ class sweep:
         current_location = np.array(self.M[particle])
         lbounds = self.lbound.flatten()
         ubounds = self.ubound.flatten()
-        resolution = self.min_search_res[0]  # resolution is a scalar value
+        resolution = self.min_search_res[0].item()  # resolution is a scalar value (NumPy 2: .item() avoids 1-elem array; matches upstream sweep_python 2026-06-06)
 
         N = len(current_location)
         new_location = current_location.copy()

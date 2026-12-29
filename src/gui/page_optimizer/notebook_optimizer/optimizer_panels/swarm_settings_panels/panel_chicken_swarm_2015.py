@@ -133,6 +133,9 @@ class Chicken_Swarm_2015_Panel(wx.Panel):
             self.MN = self.fieldnumMother.GetValue()
             self.CN = self.fieldnumChicks.GetValue()
             self.G = self.fieldnumGenerations.GetValue()
+            self.maxWeight = self.fieldMaxWeight.GetValue()
+            self.minWeight = self.fieldMinWeight.GetValue()
+            self.learningFactor = self.fieldLearningFactor.GetValue()
         
         except Exception as e:
             logger.error("ERROR in panel_chicken_swarm_2015 getting user input")
@@ -154,9 +157,9 @@ class Chicken_Swarm_2015_Panel(wx.Panel):
                 df['mother_number'] = pd.Series(self.MN)
                 df['chick_number'] = pd.Series(self.CN)
                 df['generation'] = pd.Series(self.G)
-                df['weight_min'] = pd.Series()
-                df['weight_max'] = pd.Series()
-                df['c_factor'] = pd.Series()
+                df['weight_min'] = pd.Series(self.minWeight)
+                df['weight_max'] = pd.Series(self.maxWeight)
+                df['c_factor'] = pd.Series(self.learningFactor)
                 df['optimizer_name'] = pd.Series([OPT_CHICKEN_2015])
             else:
                 df['sm_tolerance'] = pd.Series(self.toleranceVal)
@@ -166,9 +169,9 @@ class Chicken_Swarm_2015_Panel(wx.Panel):
                 df['sm_mother_number'] = pd.Series(self.MN)
                 df['sm_chick_number'] = pd.Series(self.CN)
                 df['sm_generation'] = pd.Series(self.G)
-                df['sm_weight_min'] = pd.Series()
-                df['sm_weight_max'] = pd.Series()
-                df['sm_c_factor'] = pd.Series()
+                df['sm_weight_min'] = pd.Series(self.minWeight)
+                df['sm_weight_max'] = pd.Series(self.maxWeight)
+                df['sm_c_factor'] = pd.Series(self.learningFactor)
                 df['sm_optimizer_name'] = pd.Series([OPT_CHICKEN_2015])
 
         return df, noError

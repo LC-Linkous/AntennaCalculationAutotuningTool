@@ -13,6 +13,7 @@ import pandas as pd
 # OPTIMIZER IMPORTS
 from optimizers.PSO_BASIC.pso_basic.particle_swarm import swarm
 from optimizers.PSO_BASIC.pso_basic.constr_default import constr_default
+from helper_func.numeric_boundary import to_scalar, to_int, to_bool  # numpy-2.x boundary (Phase 1)
 
 
 
@@ -50,7 +51,7 @@ class CONTROLLER_PSO_BASIC():
 
     def set_import_configuration(self, import_df):
         # passes in dataframe
-        return self.optimizer.import_swarm()
+        return self.optimizer.import_swarm(import_df)
     
 
 ####################################################
@@ -77,21 +78,21 @@ class CONTROLLER_PSO_BASIC():
 #######################################################
 
     def unpackOptimizerParameters(self, optimizerParams, func_F, internalOptimizerParams=None):
-        NO_OF_PARTICLES = int(optimizerParams['num_particles'][0])        # Number of particles in swarm
+        NO_OF_PARTICLES = to_int(optimizerParams['num_particles'])        # Number of particles in swarm
         self.LB = [list(optimizerParams['lower_bounds'][0])]              # Lower boundaries
         self.UB = [list(optimizerParams['upper_bounds'][0])]              # Upper Boundaries
         WEIGHTS = [list(map(float, optimizerParams['weights'][0]))]       # Update vector weights
-        VLIM = float(optimizerParams['velocity_limit'][0])                # Initial velocity limit
+        VLIM = to_scalar(optimizerParams['velocity_limit'])                # Initial velocity limit
         self.TARGETS = list(optimizerParams['target_values'][0])          # Target values for output
-        TOL = float(optimizerParams['tolerance'][0])                      # Convergence Tolerance  
-        MAXIT = int(optimizerParams['max_iterations'][0])                 # Maximum allowed iterations 
-        BOUNDARY = int(optimizerParams['boundary'][0])                    # int boundary 1 = random,      2 = reflecting
+        TOL = to_scalar(optimizerParams['tolerance'])                      # Convergence Tolerance  
+        MAXIT = to_int(optimizerParams['max_iterations'])                 # Maximum allowed iterations 
+        BOUNDARY = to_int(optimizerParams['boundary'])                    # int boundary 1 = random,      2 = reflecting
                                                                           #              3 = absorbing,   4 = invisible
 
-        DECIMALS = int(optimizerParams['numerical_precision'][0])
+        DECIMALS = to_int(optimizerParams['numerical_precision'])
         THRESHOLD = list(optimizerParams['target_threshold'][0])          # Threshold symbols ["=", "≤", "≥"]
 
-        self.useSurrogateModel = optimizerParams['use_surrogate_bool'][0]   # UPDATE THIS IN THE UI. The model is set up from an external call, (where the swarm obj is created)
+        self.useSurrogateModel = to_bool(optimizerParams['use_surrogate_bool'])   # UPDATE THIS IN THE UI. The model is set up from an external call, (where the swarm obj is created)
         self.out_vars = len(self.TARGETS)
         #convert threshold from symbolics to ints:
         threshold_dict = {"=": 0, "≤": 1, "<": 1, "≥": 2, ">":2}
@@ -114,8 +115,8 @@ class CONTROLLER_PSO_BASIC():
             # parent call to get the inner op 
             try:
                 # get settings from the panel where the optimizer was configured
-                self.sm_tol = float(optimizerParams['sm_tolerance'][0])
-                self.sm_maxit = int(optimizerParams['sm_max_iterations'][0])
+                self.sm_tol = to_scalar(optimizerParams['sm_tolerance'])
+                self.sm_maxit = to_int(optimizerParams['sm_max_iterations'])
 
                 # get the NAME of the internal optimizer
                 sm_optimizer_name = optimizerParams['sm_optimizer_name'][0] #example: OPT_SAND_CAT_SWARM var
@@ -202,30 +203,38 @@ class CONTROLLER_PSO_BASIC():
     def get_optimized_outs(self):
         return self.optimizer.get_optimized_outs()
     
-# ######################################################
-# # SURROGATE MODEL APPROXIMATOR FUNCS
-# ######################################################
+######################################################
+# SURROGATE MODEL APPROXIMATOR FUNCS
+######################################################
 
-#     def fit_model(self, x, y):
-#         # call out to parent class to use surrogate model
-#         self.sm_approx.fit(x,y)
+    def fit_model(self, x, y):
+        # call out to parent class to use surrogate model
+        self.sm_approx.fit(x,y)
         
 
-#     def model_predict(self, x, output_size=None):
-#         # call out to parent class to use surrogate model
-#         #'mean' is regressive definition. not statistical
-#         #'variance' only applies for some surrogate models
+    def model_predict(self, x, output_size=None):
+        # call out to parent class to use surrogate model
+        #'mean' is regressive definition. not statistical
+        #'variance' only applies for some surrogate models
 
-#         if output_size == None:
-#             output_size = self.out_vars
+        if output_size == None:
+            output_size = self.out_vars
 
-#         mean, noErrors = self.sm_approx.predict(x, output_size)
-#         return mean, noErrors
+        # The base optimizer passes ONE candidate as a 1-D (n_dims,) vector, but
+        # every surrogate model treats axis 0 as the SAMPLE axis. Promote to a
+        # (1, n_dims) row so a 2-D problem yields 1 prediction, not 2.
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        mean, noErrors = self.sm_approx.predict(x, output_size)
+        if noErrors:
+            mean = np.asarray(mean, dtype=float).reshape(-1)
+            if output_size is not None and mean.size != int(output_size):
+                noErrors = False
+        return mean, noErrors
 
 
-#     def model_get_variance(self):
-#         variance = self.sm_approx.calculate_variance()
-#         return variance
+    def model_get_variance(self):
+        variance = self.sm_approx.calculate_variance()
+        return variance
 
  
 
@@ -283,15 +292,15 @@ class CONTROLLER_PSO_BASIC():
         # this is SEPERATE from the main optimizer creation to ensure that there's no crossover right now
         # this can be streamlined in the next release after the surrogate modeling features are more developed
 
-        NO_OF_PARTICLES = int(optimizerParams['sm_num_particles'][0])     # Number of particles in swarm
+        NO_OF_PARTICLES = to_int(optimizerParams['sm_num_particles'])     # Number of particles in swarm
         WEIGHTS = [list(map(float, optimizerParams['sm_weights'][0]))]    # Update vector weights
-        VLIM = float(optimizerParams['sm_velocity_limit'][0])             # Initial velocity limit
-        BOUNDARY = int(optimizerParams['sm_boundary'][0])                 # int boundary 1 = random,      2 = reflecting
+        VLIM = to_scalar(optimizerParams['sm_velocity_limit'])             # Initial velocity limit
+        BOUNDARY = to_int(optimizerParams['sm_boundary'])                 # int boundary 1 = random,      2 = reflecting
                                                                           #              3 = absorbing,   4 = invisible
 
-        INIT_SAMPLES = int(optimizerParams['sm_init_samples'][0])
+        INIT_SAMPLES = to_int(optimizerParams['sm_init_samples'])
         SURROGATE_MODEL = optimizerParams['sm_model_name'][0] #swapped to the written out name. int kept until cleanup
-        # SURROGATE_MODEL = int(optimizerParams['sm_surrogate_model'][0]) # integer representation of surrogate model (for later variations)
+        # SURROGATE_MODEL = to_int(optimizerParams['sm_surrogate_model']) # integer representation of surrogate model (for later variations)
         #                                                                 #0 = RBF network, 1 = Gaussian process, 2 = Kriging
         #                                                                 #3 = Polynomial regression, 4 = polynomial chaos expansion,
         #                                                                 #5 = KNN regression, 6 = Decision Tree Regression

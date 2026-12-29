@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from optimizers.MULTI_GLODS.multi_glods_python.multi_glods import multi_glods
 from optimizers.MULTI_GLODS.multi_glods_python.constr_default import constr_default
+from helper_func.numeric_boundary import to_scalar, to_int, to_bool  # numpy-2.x boundary (Phase 1)
 
 
 class CONTROLLER_MULTI_GLODS():
@@ -56,7 +57,7 @@ class CONTROLLER_MULTI_GLODS():
 
     def set_import_configuration(self, import_df):
         # passes in dataframe
-        return self.optimizer.import_configuration()
+        return self.optimizer.import_configuration(import_df)
     
 
 ####################################################
@@ -83,25 +84,25 @@ class CONTROLLER_MULTI_GLODS():
 #######################################################
 
     def unpackOptimizerParameters(self, optimizerParams, func_F):
-        E_TOL = float(optimizerParams['tolerance'][0])         # Convergence tolerance, error tolerance
-        R_TOL = float(optimizerParams['rad_tolerance'][0])     # Convergence Tolerance (This is a radius 
+        E_TOL = to_scalar(optimizerParams['tolerance'])         # Convergence tolerance, error tolerance
+        R_TOL = to_scalar(optimizerParams['rad_tolerance'])     # Convergence Tolerance (This is a radius 
                                                                # based tolerance, not target based tolerance)
         # self.LB = list(optimizerParams['lower_bounds'][0])     # Lower boundaries
         # self.UB = list(optimizerParams['upper_bounds'][0])     # Upper Boundaries
         # Note: due to how MultiGLODS processes data, this is a DIFFERENCE between this and other controllers
         self.LB = list(optimizerParams['lower_bounds'])     # Lower boundaries
         self.UB = list(optimizerParams['upper_bounds'])     # Upper Boundaries
-        BP = float(optimizerParams['beta'][0])                 # Beta Par
-        GP = float(optimizerParams['gamma'][0])                # Gamma Par
-        SF = float(optimizerParams['search_frequency'][0])     # Search Frequency
+        BP = to_scalar(optimizerParams['beta'])                 # Beta Par
+        GP = to_scalar(optimizerParams['gamma'])                # Gamma Par
+        SF = to_scalar(optimizerParams['search_frequency'])     # Search Frequency
         self.TARGETS = list(optimizerParams['target_values'][0])    # Target values for output
-        MAXIT = int(optimizerParams['max_iterations'][0])      # Maximum allowed iterations 
+        MAXIT = to_int(optimizerParams['max_iterations'])      # Maximum allowed iterations 
 
 
-        DECIMALS = int(optimizerParams['numerical_precision'][0])
+        DECIMALS = to_int(optimizerParams['numerical_precision'])
         THRESHOLD = list(optimizerParams['target_threshold'][0])          # Threshold symbols ["=", "≤", "≥"]
 
-        self.useSurrogateModel = optimizerParams['use_surrogate_bool'][0]   # UPDATE THIS IN THE UI. The model is set up from an external call, (where the swarm obj is created)
+        self.useSurrogateModel = to_bool(optimizerParams['use_surrogate_bool'])   # UPDATE THIS IN THE UI. The model is set up from an external call, (where the swarm obj is created)
         self.out_vars = len(self.TARGETS)
         #convert threshold from symbolics to ints:
         threshold_dict = {"=": 0, "≤": 1, "<": 1, "≥": 2, ">":2}
@@ -191,30 +192,38 @@ class CONTROLLER_MULTI_GLODS():
     def get_optimized_outs(self):
         return self.optimizer.get_optimized_outs()
     
-# ######################################################
-# # SURROGATE MODEL APPROXIMATOR FUNCS
-# ######################################################
+######################################################
+# SURROGATE MODEL APPROXIMATOR FUNCS
+######################################################
 
-#     def fit_model(self, x, y):
-#         # call out to parent class to use surrogate model
-#         self.sm_approx.fit(x,y)
+    def fit_model(self, x, y):
+        # call out to parent class to use surrogate model
+        self.sm_approx.fit(x,y)
         
 
-#     def model_predict(self, x, output_size=None):
-#         # call out to parent class to use surrogate model
-#         #'mean' is regressive definition. not statistical
-#         #'variance' only applies for some surrogate models
+    def model_predict(self, x, output_size=None):
+        # call out to parent class to use surrogate model
+        #'mean' is regressive definition. not statistical
+        #'variance' only applies for some surrogate models
 
-#         if output_size == None:
-#             output_size = self.out_vars
+        if output_size == None:
+            output_size = self.out_vars
 
-#         mean, noErrors = self.sm_approx.predict(x, output_size)
-#         return mean, noErrors
+        # The base optimizer passes ONE candidate as a 1-D (n_dims,) vector, but
+        # every surrogate model treats axis 0 as the SAMPLE axis. Promote to a
+        # (1, n_dims) row so a 2-D problem yields 1 prediction, not 2.
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        mean, noErrors = self.sm_approx.predict(x, output_size)
+        if noErrors:
+            mean = np.asarray(mean, dtype=float).reshape(-1)
+            if output_size is not None and mean.size != int(output_size):
+                noErrors = False
+        return mean, noErrors
 
 
-#     def model_get_variance(self):
-#         variance = self.sm_approx.calculate_variance()
-#         return variance
+    def model_get_variance(self):
+        variance = self.sm_approx.calculate_variance()
+        return variance
 
 
 
@@ -273,16 +282,16 @@ class CONTROLLER_MULTI_GLODS():
         # this is SEPERATE from the main optimizer creation to ensure that there's no crossover right now
         # this can be streamlined in the next release after the surrogate modeling features are more developed
 
-        R_TOL = float(optimizerParams['sm_rad_tolerance'][0])     # Convergence Tolerance (This is a radius 
+        R_TOL = to_scalar(optimizerParams['sm_rad_tolerance'])     # Convergence Tolerance (This is a radius 
                                                                   # based tolerance, not target based tolerance)
-        BP = float(optimizerParams['sm_beta'][0])                 # Beta Par
-        GP = float(optimizerParams['sm_gamma'][0])                # Gamma Par
-        SF = float(optimizerParams['sm_search_frequency'][0])     # Search Frequency
+        BP = to_scalar(optimizerParams['sm_beta'])                 # Beta Par
+        GP = to_scalar(optimizerParams['sm_gamma'])                # Gamma Par
+        SF = to_scalar(optimizerParams['sm_search_frequency'])     # Search Frequency
     
 
-        INIT_SAMPLES = int(optimizerParams['sm_init_samples'][0])
+        INIT_SAMPLES = to_int(optimizerParams['sm_init_samples'])
         SURROGATE_MODEL = optimizerParams['sm_model_name'][0] #swapped to the written out name. int kept until cleanup
-        # SURROGATE_MODEL = int(optimizerParams['sm_surrogate_model'][0]) # integer representation of surrogate model (for later variations)
+        # SURROGATE_MODEL = to_int(optimizerParams['sm_surrogate_model']) # integer representation of surrogate model (for later variations)
         #                                                                 #0 = RBF network, 1 = Gaussian process, 2 = Kriging
         #                                                                 #3 = Polynomial regression, 4 = polynomial chaos expansion,
         #                                                                 #5 = KNN regression, 6 = Decision Tree Regression

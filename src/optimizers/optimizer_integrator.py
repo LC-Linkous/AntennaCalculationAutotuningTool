@@ -86,6 +86,7 @@ from optimizers.selection.selection import Selection
 
 # data processing
 from data_processing.processing_integrator import DataProcessingIntegrator
+from helper_func.numeric_boundary import to_scalar, to_int, to_bool  # numpy-2.x boundary (Phase 1)
 
 class OptimizerIntegrator():
     def __init__(self, parent, DC, PC, SO): 
@@ -95,6 +96,7 @@ class OptimizerIntegrator():
         self.PC = PC
         self.SO = SO
         self.OO = None #optimizer object. to be selcted 
+        self.pendingCheckpoint = None # export_swarm() dict from an opened .ancat; applied on first run (Resume)
         self.DP = None # data processing obj. to be selected
 
         # default constants that will be worked into configs later
@@ -283,6 +285,7 @@ class OptimizerIntegrator():
         # can be REUSED to reset the optimizer when it needs to be created
 
 
+        OO = None  # explicit: callers must handle unknown selections
         if optimizerSelection == OPT_SELECTION:
            OO = Selection(self.DC, self.PC, self.SO)
         elif optimizerSelection == OPT_RULES:
@@ -340,10 +343,10 @@ class OptimizerIntegrator():
             # set kernel specific vars
             # if is_internal_optimizer == False:
             RBF_KERNEL = optimizerParams['rbf_kernel'][0]#options: 'gaussian', 'multiquadric'
-            RBF_EPSILON = float(optimizerParams['rbf_epsilon'][0]) 
+            RBF_EPSILON = to_scalar(optimizerParams['rbf_epsilon']) 
             # else:
             #     RBF_KERNEL = optimizerParams['sm_rbf_kernel'][0]#options: 'gaussian', 'multiquadric'
-            #     RBF_EPSILON = float(optimizerParams['sm_rbf_epsilon'][0]) 
+            #     RBF_EPSILON = to_scalar(optimizerParams['sm_rbf_epsilon']) 
 
             # error correction (hardcoded for kernel)
             if INIT_SAMPLES < 1:
@@ -365,11 +368,11 @@ class OptimizerIntegrator():
             # Gaussian Process vars
             # set kernel specific vars
             # if is_internal_optimizer == False:
-            GP_NOISE = float(optimizerParams['gp_noise'][0])#1e-10
-            GP_LENGTH_SCALE = float(optimizerParams['gp_length_scale'][0]) 
+            GP_NOISE = to_scalar(optimizerParams['gp_noise'])#1e-10
+            GP_LENGTH_SCALE = to_scalar(optimizerParams['gp_length_scale']) 
             # else:
-            #     GP_NOISE = float(optimizerParams['sm_gp_noise'][0])#1e-10
-            #     GP_LENGTH_SCALE = float(optimizerParams['sm_gp_length_scale'][0]) 
+            #     GP_NOISE = to_scalar(optimizerParams['sm_gp_noise'])#1e-10
+            #     GP_LENGTH_SCALE = to_scalar(optimizerParams['sm_gp_length_scale']) 
 
             # error correction (hardcoded for kernel)
             if INIT_SAMPLES < 1:
@@ -384,11 +387,11 @@ class OptimizerIntegrator():
             # Kriging vars
             # set kernel specific vars
             #if is_internal_optimizer == False:
-            K_LENGTH_SCALE = float(optimizerParams['k_length_scale'][0])# 1.0
-            K_NOISE = float(optimizerParams['k_noise'][0]) # 1e-10
+            K_LENGTH_SCALE = to_scalar(optimizerParams['k_length_scale'])# 1.0
+            K_NOISE = to_scalar(optimizerParams['k_noise']) # 1e-10
             # else:
-            #     K_LENGTH_SCALE = float(optimizerParams['sm_k_length_scale'][0])# 1.0
-            #     K_NOISE = float(optimizerParams['sm_k_noise'][0]) # 1e-10               
+            #     K_LENGTH_SCALE = to_scalar(optimizerParams['sm_k_length_scale'])# 1.0
+            #     K_NOISE = to_scalar(optimizerParams['sm_k_noise']) # 1e-10               
 
             # error correction (hardcoded for kernel)
             if INIT_SAMPLES < 2:
@@ -403,9 +406,9 @@ class OptimizerIntegrator():
             # Polynomial Regression vars
             # set kernel specific vars
             # if is_internal_optimizer == False:
-            PR_DEGREE = int(optimizerParams['pr_degree'][0])
+            PR_DEGREE = to_int(optimizerParams['pr_degree'])
             # else:
-            #     PR_DEGREE = int(optimizerParams['sm_pr_degree'][0])
+            #     PR_DEGREE = to_int(optimizerParams['sm_pr_degree'])
 
             # error correction (hardcoded for kernel)
             if INIT_SAMPLES < 1:
@@ -424,17 +427,17 @@ class OptimizerIntegrator():
             # Polynomial Chaos Expansion vars
             # set kernel specific vars
             # if is_internal_optimizer == False:
-            PC_DEGREE = int(optimizerParams['pc_degree'][0])
+            PC_DEGREE = to_int(optimizerParams['pc_degree'])
             # else:
-            #     PC_DEGREE = int(optimizerParams['sm_pc_degree'][0])
+            #     PC_DEGREE = to_int(optimizerParams['sm_pc_degree'])
 
             # error correction (hardcoded for kernel)
             if INIT_SAMPLES < 1:
                 INIT_SAMPLES = 1
                 msg = "WARNING: a minimum number of 1 initial sample(s) must be used for this kernel. Setting minimum to 1."
                 self.updateStatusText(msg)
-            if PR_DEGREE < 1:
-                PR_DEGREE = 1
+            if PC_DEGREE < 1:
+                PC_DEGREE = 1
                 msg = "WARNING: a polynomial degree must be at least 1. Setting to 1."
                 self.updateStatusText(msg)
 
@@ -446,10 +449,10 @@ class OptimizerIntegrator():
             # set kernel specific vars
             # if is_internal_optimizer == False:
             KNN_WEIGHTS = optimizerParams['knn_weights'][0]#options: 'uniform', 'distance'
-            KNN_N_NEIGHBORS = int(optimizerParams['knn_n_neighbors'][0]) 
+            KNN_N_NEIGHBORS = to_int(optimizerParams['knn_n_neighbors']) 
             # else:
             #     KNN_WEIGHTS = optimizerParams['sm_knn_weights'][0]#options: 'uniform', 'distance'
-            #     KNN_N_NEIGHBORS = int(optimizerParams['sm_knn_n_neighbors'][0]) 
+            #     KNN_N_NEIGHBORS = to_int(optimizerParams['sm_knn_n_neighbors']) 
 
 
             # error correction (hardcoded for kernel)
@@ -479,9 +482,9 @@ class OptimizerIntegrator():
             # Decision Tree Regression vars
             # set kernel specific vars
             # if is_internal_optimizer == False:
-            DTR_MAX_DEPTH = int(optimizerParams['dtr_max_depth'][0]) 
+            DTR_MAX_DEPTH = to_int(optimizerParams['dtr_max_depth']) 
             # else:
-            #     DTR_MAX_DEPTH = int(optimizerParams['sm_dtr_max_depth'][0]) 
+            #     DTR_MAX_DEPTH = to_int(optimizerParams['sm_dtr_max_depth']) 
 
             # error correction (hardcoded for kernel)
             if INIT_SAMPLES < 1:
@@ -501,24 +504,66 @@ class OptimizerIntegrator():
 
 
     def openSaved(self):
-        # AKA import optimizer state
+        # AKA import optimizer state (JSON written by exportOptimizerConfigs,
+        # or an optimizer/state/checkpoint_latest.json pulled out of a .ancat)
+        if self.OO is None:
+            msg = "Select and configure an optimizer before importing a saved state."
+            wx.MessageBox(msg, 'Error', wx.OK | wx.ICON_ERROR)
+            return False
+        with wx.FileDialog(self, "Import optimizer state", wildcard="JSON (*.json)|*.json|All files (*.*)|*.*",
+                style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as fileDialog:
+            logger.info("user prompt: import optimizer state")
+            if fileDialog.ShowModal() == wx.ID_CANCEL:
+                logger.info("user action: cancel")
+                return False
+            pathname = fileDialog.GetPath()
+        return self.importOptimizerStateFromFile(pathname)
 
 
-        # TODO
-        #opens saved optimizer progress/settings from non-antennaCAT file
-        #has more processing here. 
-        # NOTE: no longer passing the path through multiple layers
+    def importOptimizerStateFromFile(self, pathname):
+        from project.ancat_format import loads as _ancat_loads
+        try:
+            with open(pathname, "r", encoding="utf-8") as f:
+                state = _ancat_loads(f.read())
+            return self.importOptimizerState(state)
+        except Exception as e:
+            logger.error("ERROR: optimizer_integrator.py import error")
+            logger.error(e)
+            wx.MessageBox("Could not import optimizer state:\n" + str(e), 'Error', wx.OK | wx.ICON_ERROR)
+            return False
 
-        # 1) open file browser
-        # 2) parse file as DF
-        # 3) attempt import to optimizer (use try/except)
-        # (self.OO.set_import_configuration(import_df))
-        # 4) if works fine (might not be right, but it imported), then output message
-        # 5) if didn't work, output message via popup to make it harder to ignore
 
-        msg = "Coming Soon! Optimizer Import Checks are Being Finalized"
-        wx.MessageBox(msg, 'Error', wx.OK | wx.ICON_ERROR)
-        
+    def importOptimizerState(self, state):
+        """Apply an export_swarm()-style dict (e.g. a .ancat checkpoint) to the
+        configured optimizer. Returns True on success."""
+        if self.OO is None or state is None:
+            return False
+        try:
+            self.OO.set_import_configuration(state)
+            try:
+                self.iteration = int(state.get("iter", [self.iteration])[0])
+            except Exception:
+                pass
+            msg = "optimizer state imported (iteration " + str(self.iteration) + ")"
+            logger.info(msg)
+            self.updateStatusText(msg)
+            return True
+        except Exception as e:
+            logger.error("ERROR: optimizer_integrator.py could not apply imported state")
+            logger.error(e)
+            return False
+
+
+    def getOptimizerCheckpoint(self):
+        """export_swarm()-style dict for project save, or None before any run."""
+        if self.OO is None or self.iteration <= 0:
+            return None
+        try:
+            return self.OO.get_export_configuration()
+        except Exception as e:
+            logger.error(e)
+            return None
+
     
     def setOptimizerFromPC(self):
         # Setting from loaded project
@@ -529,21 +574,22 @@ class OptimizerIntegrator():
 
 
     def exportOptimizerConfigs(self):
-        # Export state
-        #try:
+        # Export state as JSON (same codec as the .ancat checkpoint; pickle retired)
         if self.iteration > 0:
             try:
+                from project.ancat_format import dumps as _ancat_dumps
                 data = self.OO.get_export_configuration()
-                data_df = pd.DataFrame(data)
-                with wx.FileDialog(self, "Export optimizer state", wildcard="PKL (*.pkl)|*.pkl",
+                text = _ancat_dumps(data)
+                with wx.FileDialog(self, "Export optimizer state", wildcard="JSON (*.json)|*.json",
                         style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as fileDialog:
-                    logger.info("user prompt: export optimizer state as pkl file")
+                    logger.info("user prompt: export optimizer state as json file")
                     if fileDialog.ShowModal() == wx.ID_CANCEL:
                         logger.info("user action: cancel")
                         return     # user cancelled
                     logger.info("user action: export confirmed")
                     pathname = fileDialog.GetPath()
-                    data_df.to_pickle(pathname)
+                    with open(pathname, "w", encoding="utf-8") as f:
+                        f.write(text)
             except Exception as e:
                 logger.error("ERROR: optimizer_integrator.py export error")
                 logger.error(e)
@@ -668,6 +714,14 @@ class OptimizerIntegrator():
         self.F, self.targetMetrics = self.OO.unpackOptimizerParameters(self.optimizerParams, self.processDataAndRunSimulation)
         #except:
             #msg = "ERROR in optimizer_integrater. unable to unpack parameters for the controller"
+
+        # Resume from a project checkpoint (set by the GUI after opening a
+        # .ancat whose manifest says run_status == in_progress)
+        if self.pendingCheckpoint is not None:
+            msg = "resuming optimizer from saved project checkpoint"
+            self.updateStatusText(msg)
+            self.importOptimizerState(self.pendingCheckpoint)
+            self.pendingCheckpoint = None
 
 
         
