@@ -12,8 +12,7 @@ import sys
 import os
 import subprocess
 from subprocess import Popen
-from wx import MessageDialog, YES_NO, ID_YES, ICON_QUESTION
-from wx import CallLater
+from simulation_integrator.process_runner import SimulatorProcess, BatchRunner
 from queue import Queue
 import time
 import logging
@@ -35,8 +34,10 @@ class SimIntegrator_ANSYS():
         self.numSimsRunning = 0
         self.simulationSoftwarePath = softwarePath
         self.numLicense = numLicenses
-        self.p = -1 #return code for polling
-        self.fileQueue = [] #files that are in queue to simulate
+        # subprocess management lives in process_runner (no wx). ANSYS needs the
+        # startup grace: the pipe closes too fast otherwise (historical 10 s).
+        self.process = SimulatorProcess("ANSYS", startup_grace_s=10.0, recheck_wait_s=2.0, terminate_wait_s=5.0)
+        self.batch = BatchRunner(self.process, self._batchCmdsAndExit)
         self.reportNames = []
 
 
@@ -426,134 +427,43 @@ class SimIntegrator_ANSYS():
 
     def runWithScript(self, sim, newSession=True):
         cmds = [self.simulationSoftwarePath, "-RunScript", sim]
-        self.runProcess(cmds, newSession)
-      
+        return self.process.start(cmds, new_session=newSession)
+
     def runWithScriptAndExit(self, sim, newSession=True):
         cmds = [self.simulationSoftwarePath, "-RunScriptAndExit", sim]
-        self.runProcess(cmds, newSession)
-    
-    def runBatchAndExit(self, files, numLicenses=1, newSession=True):
-        #TODO: add in the multi threading 
-        self.fileQueue = Queue()
-        [self.fileQueue.put(f) for f in files]
-        self.numLicense = numLicenses
-        self.runBatchLoopAndExit()
+        return self.process.start(cmds, new_session=newSession)
 
-    def runBatchLoopAndExit(self):
-        #used CallLater to make this non blocking
-        #check if anything left in queue
-        if (self.fileQueue.empty() ==False):
-            CallLater(5000, self.runBatchLoopAndExit) #1000 = 1 second 
-        else:
-            logger.info("done looping")
-            pass
-        #check if sim running
-        if self.checkRunningProcess() == -1:
-                sim = self.fileQueue.get() #first sim
-                cmds = [self.simulationSoftwarePath, "-RunScriptAndExit", sim]
-                self.runProcess(cmds, newSession=True)
-                logger.info(self.fileQueue)        
+    def _batchCmdsAndExit(self, sim):
+        return [self.simulationSoftwarePath, "-RunScriptAndExit", sim]
+
+    def _batchCmdsAndWait(self, sim):
+        return [self.simulationSoftwarePath, "-RunScript", sim]
+
+    def runBatchAndExit(self, files, numLicenses=1, newSession=True):
+        self.numLicense = numLicenses
+        self.batch = BatchRunner(self.process, self._batchCmdsAndExit)
+        self.batch.run(files, numLicenses)
 
     def runBatchAndWait(self, files, numLicenses, newSession=True):
-        #TODO: add in the multi threading 
-        self.fileQueue = Queue()
-        [self.fileQueue.put(f) for f in files]
         self.numLicense = numLicenses
-        self.runBatchLoopAndWait()
+        self.batch = BatchRunner(self.process, self._batchCmdsAndWait)
+        self.batch.run(files, numLicenses)
 
-    def runBatchLoopAndWait(self):
-        #used CallLater to make this non blocking
-        #check if anything left in queue
-        if (self.fileQueue.empty() ==False):
-            CallLater(5000, self.runBatchLoopAndWait) #1000 = 1 second 
-        else:
-            logger.info("done looping")
-            pass
-        #check if sim running
-        if self.checkRunningProcess() == -1:
-                sim = self.fileQueue.get() #first sim
-                cmds = [self.simulationSoftwarePath, "-RunScript", sim]
-                self.runProcess(cmds, newSession=True)
-                logger.info(self.fileQueue)
-
+    # --- process status: thin wrappers kept for the facade / integrator loop ---
     def runProcess(self, cmds, newSession):
-        # time.sleep(3) # wait 3 seconds because in some instances the pipe closes too fast for the program
-        proc = self.checkRunningProcess()
-        try:
-            if (proc == None):
-                # wait 2 seconds because in some instances the pipe closes too fast for the program
-                time.sleep(2)
-                proc = self.checkRunningProcess()  
-        except:
-            # if proc is an int, the type comparison mismatch might throw an error. 
-            # It's not actually an error that needs to be dealt with. Just double checked
-            pass
-             
-        if (proc == -1):
-            self.p = subprocess.Popen(cmds, start_new_session=newSession)
-            time.sleep(10) # give the process 10 seconds to start up properly
-        else: 
-            pass
-            # dlg = MessageDialog(None, "simulation thread is currently running. Do you want to stop it and start another?\
-            #                     If you are getting this in mistake, go to simIntegrator_ANSYS.py and comment out the proc == None option",'Stop simulation?', YES_NO| ICON_QUESTION)
-            # result = dlg.ShowModal()
-            # if result == ID_YES:
-            #     #self.p.kill()
-            #     try:
-            #        self.p.terminate() 
-            #        time.sleep(2) # make sure the process is fully shut down
-            #     except Exception as e:
-            #         logger.error("EXCEPTION raised when attempting to terminate process. " + str(e))
-                
-            #     self.p = None
-            #     self.p = subprocess.Popen(cmds, start_new_session=newSession)
-            #     time.sleep(10) # give the process 10 seconds to start up properly
+        return self.process.start(cmds, new_session=newSession)
 
     def checkRunningProcess(self):
-        try:
-            stat = self.p.poll()
-            #print("stat: " + str(stat))
-            if stat == 0:
-                self.markProcessFinished()
-            return stat
-        except:
-            return -1
-        
+        return self.process.status()
+
     def getSimulationRunningBool(self):
-        # interprets the running process values as a bool
-        # -1: no simulation created
-        #  1: simulation active (some systems)
-        # None: running
-        # 0: shutting down
-        noError = True
-        val = self.checkRunningProcess()
-        if (val == -1):
-            return False, noError
-        elif (val == 1) or (val == None) or (val == 0):
-            return True, noError
-        else:
-            logger.error("Abnormal termination in simIntegrator_ANSYS.py")
-            return False, False
-             
-        
+        return self.process.running_bool()
+
     def markProcessFinished(self):
-        self.p = -1
-        
+        self.process.mark_finished()
+
     def terminateRunningProcess(self):
-        # self.p.terminate() 
-        # time.sleep(5) # make sure the process is fully shut down. 
-        #             # 2 seconds was not enough in all cases, but 10 is too much
-        # self.p = -1
-
-        try:
-            self.p.terminate() 
-        except Exception as e:
-            logger.error("exception when attempting to kill thread. no thread to terminate")
-            logger.error(e)
-
-        time.sleep(5) # make sure the process is fully shut down. 
-        # 2 seconds was not enough in all cases, but 10 is too much
-        self.p = -1
+        self.process.terminate()
 
 
 

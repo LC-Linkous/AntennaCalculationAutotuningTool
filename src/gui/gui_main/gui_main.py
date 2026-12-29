@@ -27,6 +27,8 @@ from project.antennaCAT_project import AntennaCATProject
 import project.config.antennaCAT_config as c
 import helper_func.fileIO_helperFuncs as fIO
 from helper_func import diagnostics
+from helper_func import app_dirs
+from gui import ui_hooks_wx
 from project.config.design_config import DesignConfiguration
 from project.config.project_config import ProjectConfiguration
 
@@ -53,7 +55,9 @@ class GFrame(wx.Frame):
         self.SetIcon(wx.Icon(ANTENNACAT_ICON_FILE, wx.BITMAP_TYPE_PNG))
         self.Bind(wx.EVT_CLOSE, self.onClose)
 
-        # core modules have no wx; route their file-IO errors to a dialog here
+        # core modules have no wx: install the wx implementations of the UI
+        # hooks (dialogs, CallLater) and route file-IO errors to a dialog
+        ui_hooks_wx.install()
         fIO.error_hook = lambda msg: wx.MessageBox(msg, 'Error', wx.OK | wx.ICON_ERROR)
         # uncaught exceptions: full traceback is already in the log; tell the user where
         diagnostics.on_uncaught = self.onUncaughtException
@@ -228,7 +232,7 @@ class GFrame(wx.Frame):
         # Resume semantics (build plan 2.5): project saved mid-run?
         checkpoint = acp.getOptimizerCheckpoint()
         if checkpoint is not None and acp.getRunStatus() == "in_progress":
-            self.offerResumeFromCheckpoint(checkpoint)
+            self.offerResumeFromCheckpoint(checkpoint, acp.getRunId())
 
         if noError == False:
             # there's been an error, likely with the import of the EM sim software path
@@ -238,7 +242,7 @@ class GFrame(wx.Frame):
             # trigger design button push to show design page as first page
             self.panel_btnMenu.btnDesignClicked()            
 
-    def offerResumeFromCheckpoint(self, checkpoint):
+    def offerResumeFromCheckpoint(self, checkpoint, runId=None):
         """Three-way choice for a project saved mid-optimization."""
         OI = self.panel_mainUI.getOptimizerIntegrator()
         if OI is None:
@@ -268,6 +272,7 @@ class GFrame(wx.Frame):
         dlg.Destroy()
         if result == wx.ID_YES:
             OI.pendingCheckpoint = checkpoint
+            OI.pendingRunId = runId          # continue logging into the same run folder
             logger.info("user action: resume optimizer from project checkpoint")
         elif result == wx.ID_NO:
             OI.pendingCheckpoint = None
@@ -304,18 +309,7 @@ class GFrame(wx.Frame):
                 # last user information for faster project creation
 
 
-        for dirPath in PROG_DIR_LIST:
-            if not os.path.exists(dirPath):
-                os.makedirs(dirPath)
-
-        for filePath in PROG_FILES_LIST:
-            # NOTE: this should not generate any of the .json files until user config and customization is better set
-            print(filePath)
-            if not os.path.exists(filePath):
-                with open(filePath, 'w') as file:
-                    file.write("")
-
-
+        app_dirs.startup()   # per-user config/cache dirs; one-time migration from ./config, ./tmp
 
 
     def clearProjectCache(self):
@@ -327,8 +321,7 @@ class GFrame(wx.Frame):
         result = dlg.ShowModal()
         logger.info("user action: clear project cache prompt")
         if result == wx.ID_OK:
-            if os.path.exists(PROG_TEMP_PATH):
-                os.remove(PROG_TEMP_PATH)
+            app_dirs.reset_cache()   # (os.remove on a directory never worked)
             output_msg = "Project cache has been cleared"
             logger.info(output_msg)
             self.loadAntennaCATSystemFiles()
@@ -348,9 +341,7 @@ class GFrame(wx.Frame):
         result = dlg.ShowModal()
         logger.info("user action: reset AntennaCAT settings")
         if result == wx.ID_OK:
-            for dirPath in PROG_DIR_LIST:
-                if os.path.exists(dirPath):
-                    os.remove(dirPath)
+            app_dirs.reset_all()
             output_msg = "AntennaCAT cache and settings have been reset"
             logger.info(output_msg)
             self.loadAntennaCATSystemFiles()

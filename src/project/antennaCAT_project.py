@@ -58,6 +58,11 @@ class AntennaCATProject():
             return self.currentActionObj.getOptimizerCheckpoint()
         return None
 
+    def getRunId(self):
+        if isinstance(self.currentActionObj, OpenAntennaCATProject):
+            return self.currentActionObj.getRunId()
+        return None
+
     def getRunStatus(self):
         if isinstance(self.currentActionObj, OpenAntennaCATProject):
             return self.currentActionObj.getRunStatus()

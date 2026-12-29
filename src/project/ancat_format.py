@@ -309,7 +309,7 @@ def _now():
 
 
 def build_payload(filepath, DC_export, PC_export, checkpoint=None, run_status="not_started",
-                  checkpoint_iteration=None, previous_manifest=None):
+                  checkpoint_iteration=None, previous_manifest=None, run_id=None):
     """Return {archive_path: text} for every member including manifest.json.
     Pure function (no I/O) so it is easy to test."""
     DC_export = copy.deepcopy(DC_export)
@@ -365,6 +365,7 @@ def build_payload(filepath, DC_export, PC_export, checkpoint=None, run_status="n
             "name": optimizer_name if isinstance(optimizer_name, str) else None,
             "active_checkpoint": CHECKPOINT_FILE if checkpoint is not None else None,
             "checkpoint_iteration": checkpoint_iteration,
+            "run_id": run_id,          # output/optimizer/<name>/<run_id>/ holds this run's logs + sim exports
             "run_status": run_status,
             "surrogate_state_present": False,
         },
@@ -409,7 +410,7 @@ def write_archive(filepath, members):
 
 
 def save_project(filepath, DC, PC, *, checkpoint=None, run_status="not_started",
-                 checkpoint_iteration=None):
+                 checkpoint_iteration=None, run_id=None):
     """Save DC/PC (and optionally an optimizer checkpoint dict) to filepath.
     Preserves the 'created' stamp of an existing .ancat at that path."""
     previous = None
@@ -425,7 +426,7 @@ def save_project(filepath, DC, PC, *, checkpoint=None, run_status="not_started",
             logger.info(f"legacy project backed up to {bak}")
     members = build_payload(filepath, DC.export_DC(), PC.export_PC(), checkpoint=checkpoint,
                             run_status=run_status, checkpoint_iteration=checkpoint_iteration,
-                            previous_manifest=previous)
+                            previous_manifest=previous, run_id=run_id)
     write_archive(filepath, members)
     logger.info(f"project saved: {filepath}")
 
@@ -549,11 +550,20 @@ def load_project(filepath):
             if key in PC_PATH_KEYS:
                 val = _from_relative(val, anchor_dir)
             PC_import[key] = [val]
-        # location keys always come from where the file actually is now
+        # location keys always come from where the file actually is now ...
         PC_import["str_projectDir"] = [projDir]
-        PC_import["str_projectResultsDir"] = [resultsDir]
         PC_import["str_projectName"] = [catFile]
         PC_import["str_fullPath"] = [os.path.abspath(filepath)]
+        # ... except the results dir: if the file was RENAMED (patch.ancat ->
+        # patch_v2.ancat) the stored relative results dir ("patch") still holds
+        # the data, so prefer it when it exists; otherwise derive from the name.
+        stored_results = PC_import.get("str_projectResultsDir", [None])[0]
+        if stored_results and os.path.isdir(stored_results) and os.path.abspath(stored_results) != os.path.abspath(resultsDir):
+            issues.append(Issue("warning", "project/project_config.json",
+                                f"project file appears renamed; using existing results dir {stored_results}"))
+            PC_import["str_projectResultsDir"] = [stored_results]
+        else:
+            PC_import["str_projectResultsDir"] = [resultsDir]
 
         # environment -> software family (machine-local parts filled by caller)
         if ENVIRONMENT_FILE in names:

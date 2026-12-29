@@ -51,7 +51,9 @@ class OpenAntennaCATProject():
         # 2) apply. Location fields in PC_import already point at the file's
         #    current location (portable projects), so set paths from them.
         noErrorDC = self.DC.import_DC(copy.deepcopy(loaded.DC_import))
-        noErrorPC = self.PC.import_PC(copy.deepcopy(self.fillMissingPCKeys(loaded.PC_import)))
+        PC_import = self.fillMissingPCKeys(loaded.PC_import)
+        self.deriveCreatedFlagsFromDC(PC_import, loaded.DC_import)
+        noErrorPC = self.PC.import_PC(copy.deepcopy(PC_import))
         if not (noErrorDC and noErrorPC):
             self.lastError = "project file loaded but some sections could not be applied (see log)"
             logger.error(self.lastError)
@@ -79,6 +81,40 @@ class OpenAntennaCATProject():
         # That does not happen HERE
         return noErrorDC and noErrorPC
 
+
+    def deriveCreatedFlagsFromDC(self, PC_import, DC_import):
+        """The PC 'bool_*Created' flags are set by GUI button handlers and were
+        never updated from data, so a saved project could carry a 1 KB design
+        script next to designScriptCreated=False. The script arrays in DC are
+        the truth: a non-empty array means it was created."""
+        def has(key):
+            arr = DC_import.get(key, [[]])[0]
+            try:
+                return bool(len(arr)) and any(str(l).strip() for l in arr)
+            except TypeError:
+                return False
+        mapping = {
+            "bool_designScriptCreated": "arr_designScript",
+            "bool_simulationConfigCreated": "arr_simulationScript",
+            "bool_reportExportConfigCreated": "arr_reportExportScript",
+            "bool_parameterEditConfigCreated": "arr_lastParamEditScript",
+            "bool_simulationImportedConfigCreated": "arr_importedScript",
+        }
+        for flag, arr_key in mapping.items():
+            if has(arr_key):
+                PC_import[flag] = [True]
+        # a design config exists if the parameter table has rows
+        try:
+            dp = DC_import.get("df_designParams", [None])[0]
+            if dp is not None and len(dp) > 0:
+                PC_import["bool_designConfigCreated"] = [True]
+        except TypeError:
+            pass
+
+    def getRunId(self):
+        if self.loaded is None:
+            return None
+        return (self.loaded.manifest.get("optimizer") or {}).get("run_id")
 
     def fillMissingPCKeys(self, PC_import):
         """import_PC is all-or-nothing (one try/except around every key), so a

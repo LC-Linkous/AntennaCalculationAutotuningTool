@@ -242,3 +242,101 @@ def test_each_point_is_scored_with_its_own_result(tmp_path, local_cfg, monkeypat
     for geo, F in committed:
         truth = float(SO.physics.s11_db(*geo)[idx])
         assert abs(F - truth) < 0.05, f"geometry {geo} committed with F={F}, its own S11 is {truth}"
+
+
+# ---------------------------------------------------------------------------
+# on-disk layout: per-run folders, CSV logs, archived sim exports, rename
+# ---------------------------------------------------------------------------
+
+def test_run_folder_layout_and_logs(tmp_path, local_cfg, monkeypatch, repo_root_cwd, seeded_optimizers):
+    import csv
+    DC, PC, SO, path = _new_project(tmp_path, local_cfg, monkeypatch)
+    _design(DC)
+    integ, driver = _configure_integrator(DC, PC, SO, c.OPT_PSO_BASIC, max_iterations=60, tolerance=0.5)
+    integ.run()
+    driver.pump(until=lambda i: i.simulationCounter >= 6)
+
+    run_dir = integ.getRunDir()
+    assert integ.getRunId().startswith("run_")
+    assert os.path.dirname(run_dir) == os.path.join(PC.getOptimizerDirectory(), c.OPT_PSO_BASIC)
+    assert os.path.isfile(os.path.join(run_dir, "optimizer_script.py"))
+    assert os.path.isdir(os.path.join(run_dir, "sim")) and os.path.isdir(os.path.join(run_dir, "logs"))
+    # raw simulator exports archived per simulation (saveReportData=True)
+    archived = sorted(d for d in os.listdir(os.path.join(run_dir, "sim")) if d.startswith("iter_"))
+    assert archived[:3] == ["iter_0001", "iter_0002", "iter_0003"]
+    assert os.path.isfile(os.path.join(run_dir, "sim", "iter_0001", "Modal S Parameter Rectangular Plot.csv"))
+
+    # optimizer-log.csv: real CSV, one header, x paired with ITS OWN F
+    with open(os.path.join(run_dir, "logs", "optimizer-log.csv"), newline="") as f:
+        rows = list(csv.reader(f))
+    assert rows[0][:3] == ["simulation", "timestamp", "elapsed_s"]
+    assert rows[0][3:] == ["patch_L", "patch_W", "feed_x", "S_11"]
+    assert len(rows) >= 6 and all(len(r) == len(rows[0]) for r in rows)
+    idx = int(np.argmin(np.abs(SO.physics.freqs - SO.target_freq)))
+    for r in rows[1:]:
+        L, W, feed, F = (float(v) for v in r[3:])
+        assert abs(F - float(SO.physics.s11_db(L, W, feed)[idx])) < 0.05
+        assert "[" not in "".join(r) and "np." not in "".join(r)
+    with open(os.path.join(run_dir, "logs", "convergence-log.csv"), newline="") as f:
+        conv = list(csv.reader(f))
+    assert conv[0] == ["simulation", "iteration", "best_eval"] and len(conv) >= 6
+
+    # a second run of the same optimizer gets its own folder; the first is untouched
+    n_before = len(rows)
+    integ2, driver2 = _configure_integrator(DC, PC, SO, c.OPT_PSO_BASIC, max_iterations=60, tolerance=0.5)
+    integ2.run()
+    driver2.pump(until=lambda i: i.simulationCounter >= 3)
+    assert integ2.getRunDir() != run_dir
+    with open(os.path.join(run_dir, "logs", "optimizer-log.csv"), newline="") as f:
+        assert len(list(csv.reader(f))) == n_before
+
+
+def test_resume_continues_same_run_folder(tmp_path, local_cfg, monkeypatch, repo_root_cwd, seeded_optimizers):
+    DC, PC, SO, path = _new_project(tmp_path, local_cfg, monkeypatch)
+    _design(DC)
+    integ, driver = _configure_integrator(DC, PC, SO, c.OPT_PSO_BASIC, max_iterations=400, tolerance=0.5)
+    integ.run()
+    driver.pump(until=lambda i: i.simulationCounter >= 10)
+    AntennaCATProject(DC, PC, SO, OO=integ).saveProject()
+    assert af.load_project(path).manifest["optimizer"]["run_id"] == integ.getRunId()
+
+    DC2, PC2 = DesignConfiguration(), ProjectConfiguration()
+    SO2 = MockSimulator(DC2, PC2, target_freq=TARGET_FREQ)
+    acp = AntennaCATProject(DC2, PC2, SO2)
+    assert acp.openExistingProject(path)
+    assert acp.getRunId() == integ.getRunId()
+    # derived flags (item 5): script arrays present -> created flags true
+    assert PC2.getDesignScriptCreatedBool() is True
+
+    integ2 = OptimizerIntegrator(FakeGuiParent(), DC2, PC2, SO2)
+    driver2 = HeadlessDriver(integ2)
+    integ2.setControllableParams(_controllable_params())
+    integ2.setOptimizerParams(DC2.getOptimizerParameters())
+    integ2.setDataCollectionBools(True, True, True)
+    integ2.selectOptimizer(PC2.getOptimizerSelection())
+    integ2.enableRun()
+    integ2.pendingCheckpoint = acp.getOptimizerCheckpoint()
+    integ2.pendingRunId = acp.getRunId()
+    integ2.run()
+    driver2.pump(until=lambda i: i.simulationCounter >= 5)
+    assert integ2.getRunDir() == integ.getRunDir()
+    import csv
+    with open(os.path.join(integ.getRunDir(), "logs", "optimizer-log.csv"), newline="") as f:
+        rows = list(csv.reader(f))
+    assert sum(1 for r in rows if r[0] == "simulation") == 1, "header must appear once across resume"
+
+
+def test_renamed_project_keeps_results_dir(tmp_path, local_cfg, monkeypatch, repo_root_cwd):
+    DC, PC, SO, path = _new_project(tmp_path, local_cfg, monkeypatch)
+    _design(DC)
+    AntennaCATProject(DC, PC, SO).saveProject()
+    results = PC.getResultsDirectory()
+    marker = os.path.join(results, "output", "optimizer", "keep.txt")
+    os.makedirs(os.path.dirname(marker), exist_ok=True); open(marker, "w").write("x")
+    renamed = os.path.join(os.path.dirname(path), "patch_v2.ancat")
+    os.rename(path, renamed)
+    DC2, PC2 = DesignConfiguration(), ProjectConfiguration()
+    acp = AntennaCATProject(DC2, PC2, MockSimulator(DC2, PC2))
+    assert acp.openExistingProject(renamed)
+    assert PC2.getResultsDirectory() == results          # still "patch/", not "patch_v2/"
+    assert PC2.getProjectName() == "patch_v2.ancat"

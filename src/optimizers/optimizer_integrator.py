@@ -9,7 +9,10 @@
 ##--------------------------------------------------------------------\
 
 import os
-import wx
+import csv
+import shutil
+import datetime as _dt
+from helper_func import ui_hooks   # all UI goes through here; no wx in this module
 import pandas as pd
 import numpy as np
 import logging
@@ -97,10 +100,14 @@ class OptimizerIntegrator():
         self.SO = SO
         self.OO = None #optimizer object. to be selcted 
         self.pendingCheckpoint = None # export_swarm() dict from an opened .ancat; applied on first run (Resume)
-        # loop() re-schedules itself through this hook. The GUI uses wx.CallLater;
+        self.pendingRunId = None      # run folder the checkpoint belongs to (manifest.optimizer.run_id); Resume appends there
+        self.runId = None             # output/optimizer/<OPT>/<runId>/ for the current run
+        self.runDir = None
+        self.logDir = None
+        # loop() re-schedules itself through this hook (ui_hooks.schedule; wx.CallLater in the GUI);
         # a headless driver (tests/headless, batch runs) replaces it with a queue
         # and pumps the loop synchronously. Signature: schedule(millis, callable).
-        self.schedule = self._wx_schedule
+        self.schedule = lambda millis, fn: ui_hooks.schedule(millis, fn)
         self.DP = None # data processing obj. to be selected
 
         # default constants that will be worked into configs later
@@ -152,9 +159,6 @@ class OptimizerIntegrator():
 ####################################################
     
     #general output
-    def _wx_schedule(self, millis, fn):
-        wx.CallLater(millis, fn)
-
     def updateStatusText(self, t):
         self.parent.updateStatusText(t)
 
@@ -519,15 +523,13 @@ class OptimizerIntegrator():
         # or an optimizer/state/checkpoint_latest.json pulled out of a .ancat)
         if self.OO is None:
             msg = "Select and configure an optimizer before importing a saved state."
-            wx.MessageBox(msg, 'Error', wx.OK | wx.ICON_ERROR)
+            ui_hooks.message(msg, 'Error', 'error')
             return False
-        with wx.FileDialog(self, "Import optimizer state", wildcard="JSON (*.json)|*.json|All files (*.*)|*.*",
-                style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as fileDialog:
-            logger.info("user prompt: import optimizer state")
-            if fileDialog.ShowModal() == wx.ID_CANCEL:
-                logger.info("user action: cancel")
-                return False
-            pathname = fileDialog.GetPath()
+        logger.info("user prompt: import optimizer state")
+        pathname = ui_hooks.ask_open_file("Import optimizer state", "JSON (*.json)|*.json|All files (*.*)|*.*")
+        if not pathname:
+            logger.info("user action: cancel")
+            return False
         return self.importOptimizerStateFromFile(pathname)
 
 
@@ -540,7 +542,7 @@ class OptimizerIntegrator():
         except Exception as e:
             logger.error("ERROR: optimizer_integrator.py import error")
             logger.error(e)
-            wx.MessageBox("Could not import optimizer state:\n" + str(e), 'Error', wx.OK | wx.ICON_ERROR)
+            ui_hooks.message("Could not import optimizer state:\n" + str(e), 'Error', 'error')
             return False
 
 
@@ -591,16 +593,14 @@ class OptimizerIntegrator():
                 from project.ancat_format import dumps as _ancat_dumps
                 data = self.OO.get_export_configuration()
                 text = _ancat_dumps(data)
-                with wx.FileDialog(self, "Export optimizer state", wildcard="JSON (*.json)|*.json",
-                        style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as fileDialog:
-                    logger.info("user prompt: export optimizer state as json file")
-                    if fileDialog.ShowModal() == wx.ID_CANCEL:
-                        logger.info("user action: cancel")
-                        return     # user cancelled
-                    logger.info("user action: export confirmed")
-                    pathname = fileDialog.GetPath()
-                    with open(pathname, "w", encoding="utf-8") as f:
-                        f.write(text)
+                logger.info("user prompt: export optimizer state as json file")
+                pathname = ui_hooks.ask_save_file("Export optimizer state", "JSON (*.json)|*.json", "optimizer_state.json")
+                if not pathname:
+                    logger.info("user action: cancel")
+                    return     # user cancelled
+                logger.info("user action: export confirmed")
+                with open(pathname, "w", encoding="utf-8") as f:
+                    f.write(text)
             except Exception as e:
                 logger.error("ERROR: optimizer_integrator.py export error")
                 logger.error(e)
@@ -608,7 +608,7 @@ class OptimizerIntegrator():
         else:
             msg = "WARNING: Cannot export optimizer state before optimizer runs. \n" \
             "The optimizer can be paused and the current state saved at anytime."
-            wx.MessageBox(msg, 'Error', wx.OK | wx.ICON_ERROR)
+            ui_hooks.message(msg, 'Error', 'error')
 
 
 
@@ -693,9 +693,10 @@ class OptimizerIntegrator():
 
         # handle the stop state
         if self.stopBool == True:
-            dlg = wx.MessageDialog(None, "Do you want to start a new run?",'Optimizer',wx.YES_NO | wx.ICON_QUESTION)
-            result = dlg.ShowModal()
-            if result == wx.ID_YES:
+            answer = ui_hooks.ask_yes_no("Do you want to start a new run?", 'Optimizer')
+            if answer is None:      # no UI (headless/batch): a Run after Stop means a new run
+                answer = True
+            if answer is True:
                 self.resetVariables() # this sets stopBool and pauseBool to false
                 self.stopLooping() # this is partially an artifact now, but is hanging around until the state machine is fully stress tested
                 msg = "optimizer process stopped"
@@ -703,7 +704,7 @@ class OptimizerIntegrator():
                 msg = "begining new run"
                 self.updateStatusText(msg)
                 self.firstRunBool = True
-            elif result == wx.ID_NO:
+            else:
                 msg = "optimizer is stopped.\n select 'pause' to switch state to paused and then resume, \n or 'run' to start a new run."
                 self.updateStatusText(msg)
                 return #looping is paused.
@@ -733,6 +734,12 @@ class OptimizerIntegrator():
             self.updateStatusText(msg)
             self.importOptimizerState(self.pendingCheckpoint)
             self.pendingCheckpoint = None
+            resumeRun = self.pendingRunId if (self.pendingRunId and
+                        os.path.isdir(os.path.join(self.optimizerDir, self.pendingRunId))) else None
+            self.pendingRunId = None
+            self.startRun(resumeRun)
+        else:
+            self.startRun()
 
 
         
@@ -867,6 +874,7 @@ class OptimizerIntegrator():
                     self.OO.callObjective()      # obj_func returns the cached result, no launch
                     self.collectingResult = False
                     self.resultReady = False
+                    self.onResultCollected()
 
                     completeBool = self.checkIfComplete()
                     if completeBool == True:
@@ -1126,16 +1134,51 @@ class OptimizerIntegrator():
 #######################################################
 
     def setupOptimizerIntegration(self, optimizerSelection):
-        #check for data and recursively create all dirs if not found
+        # per-optimizer base directory. The per-RUN directories are created in
+        # startRun() when a run actually begins (first run / resume), so that
+        # two runs of the same optimizer never overwrite each other:
+        #
+        #   output/optimizer/<OPT>/<run_id>/optimizer_script.<ext>   script for the current iteration
+        #                                 /sim/                      simulator report exports (what data_processing reads)
+        #                                 /sim/iter_NNNN/            archived copy per simulation (saveReportData)
+        #                                 /logs/optimizer-log.csv    one row per simulation: step, x..., F...
+        #                                 /logs/convergence-log.csv  iteration, best
         baseDir = self.PC.getOptimizerDirectory()
         self.optimizerDir = os.path.join(baseDir, optimizerSelection)
-        self.dataDir = os.path.join(self.optimizerDir, "data")
-        if os.path.exists(self.dataDir) == False:
-            os.makedirs(self.dataDir)
+        os.makedirs(self.optimizerDir, exist_ok=True)
+        # placeholders until startRun(); kept non-None so old callers don't break
+        self.runId = None
+        self.runDir = self.optimizerDir
+        self.dataDir = os.path.join(self.optimizerDir, "sim")
+        self.logDir = os.path.join(self.optimizerDir, "logs")
         fileExt = self.SO.getExpectedScriptFileExtension()
-        self.optimizerScriptPath = os.path.join(self.optimizerDir, "optimizer_script"  + str(fileExt))
-        # set the reports
-        self.SO.useDefaultOptimizerReportSimulationOptions(self.dataDir)  
+        self.optimizerScriptPath = os.path.join(self.runDir, "optimizer_script" + str(fileExt))
+
+    def startRun(self, runId=None):
+        """Create (or re-enter, on Resume) the run directory and point the
+        simulator's report export at it. Called from firstRun()."""
+        if runId is None:
+            runId = "run_" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            while os.path.exists(os.path.join(self.optimizerDir, runId)):
+                runId = runId + "a"
+        self.runId = runId
+        self.runDir = os.path.join(self.optimizerDir, runId)
+        self.dataDir = os.path.join(self.runDir, "sim")
+        self.logDir = os.path.join(self.runDir, "logs")
+        for d in (self.dataDir, self.logDir):
+            os.makedirs(d, exist_ok=True)
+        fileExt = self.SO.getExpectedScriptFileExtension()
+        self.optimizerScriptPath = os.path.join(self.runDir, "optimizer_script" + str(fileExt))
+        # the report-export template embeds the export directory: regenerate per run
+        self.SO.useDefaultOptimizerReportSimulationOptions(self.dataDir)
+        msg = "run directory: " + str(self.runDir)
+        self.updateStatusText(msg)
+
+    def getRunId(self):
+        return self.runId
+
+    def getRunDir(self):
+        return self.runDir
 
     def getOptimizerDir(self):
             #base optimizer dir
@@ -1278,13 +1321,11 @@ class OptimizerIntegrator():
 
         self.dataProcessingDone = False
         self.simRunningBool = True
-        # self.OO.setAllowUpdate(False)
-
-        self.updateConvergenceData()
-        self.saveConvergenceData()
-        self.updateLogFiles()
+        # logs are written when the RESULT for this x comes back (collect
+        # phase), so a row always pairs x with its own F. See onResultCollected().
 
         self.simulationCounter = self.simulationCounter + 1
+        self.launchTime = _dt.datetime.now()
 
         # print summary to GUI
         self.formatOptimizerDataForDisplay(self.x, self.xNames)
@@ -1334,39 +1375,66 @@ class OptimizerIntegrator():
 # * saveStepToLogFile(): save data out to textfile
 ####################################################
 
+    def onResultCollected(self):
+        """Called once the optimizer has committed the result of the last
+        simulation: write the per-simulation row (x WITH its own F), the
+        convergence row, and archive the raw simulator exports."""
+        try:
+            self.updateConvergenceData()
+            if self.saveLogBool == True:
+                self.saveStepToLogFile(self.simulationCounter, self.xNames, self.x, self.targetMetrics[0], self.F)
+                self.saveConvergenceData()
+            if self.saveReportData == True:
+                self.archiveSimulationExports(self.simulationCounter)
+        except Exception as e:
+            logger.error("optimizer_integrator.py: could not write run logs")
+            logger.error(e)
+
     def updateLogFiles(self):
-        # write out to log
-        if self.saveLogBool == True:
-            self.saveStepToLogFile(self.simulationCounter, self.xNames, self.x, self.targetMetrics[0], self.F)
-        if self.saveOptimizerData == True:
-            # write out the x, F metrics 
-            #call to GET the data to write out - these are the lists internal to the optimizer
-            # TODO
-            pass
+        # kept for API compatibility; logging happens in onResultCollected()
+        pass
 
+    def archiveSimulationExports(self, simNumber):
+        """Copy whatever the simulator exported into sim/ to sim/iter_NNNN/ so
+        the raw data behind every optimizer step survives (the simulator
+        overwrites its export files on every run)."""
+        if not self.dataDir or not os.path.isdir(self.dataDir):
+            return
+        dest = os.path.join(self.dataDir, f"iter_{int(simNumber):04d}")
+        os.makedirs(dest, exist_ok=True)
+        for name in os.listdir(self.dataDir):
+            src = os.path.join(self.dataDir, name)
+            if os.path.isfile(src):
+                shutil.copy2(src, dest)
 
-    def saveStepToLogFile(self, stpCtr, xNames, x, FNames, F, filename="optimizer-log.txt"):
-        pathname = os.path.join(self.dataDir, filename)
-        #x: parameters from optimizer
-        #F: processed data values
+    def _csv_cell(self, v):
+        """plain python scalar for CSV output (no numpy repr, no brackets)"""
+        arr = np.asarray(v)
+        if arr.size == 1:
+            return arr.reshape(-1)[0].item() if hasattr(arr.reshape(-1)[0], "item") else arr.reshape(-1)[0]
+        return ";".join(str(self._csv_cell(a)) for a in arr.reshape(-1))
 
-        xStr = ' '.join((str(xn) + ",") for xn in xNames)
-        fStr = ' '.join((str(fn) + ",") for fn in FNames)
-        xVal = ' '.join((str(xv).strip('[]') + ",") for xv in x)
-        fVal = ' '.join((str(fv).strip('[]') + ",") for fv in F)
+####################################################
+# Log files:
+# * saveStepToLogFile(): one CSV row per simulation in logs/optimizer-log.csv
+# * saveConvergenceData(): iteration,best in logs/convergence-log.csv
+####################################################
 
-        headerFormat = "step," + str(xStr) + str(fStr) + "\n"   
-        line = str(stpCtr) + "," + str(xVal) + str(fVal) + "\n"
-
-        with open(pathname, "a") as f:
-            if stpCtr == 1:
-                #write header before vars
-                f.write(headerFormat)
-            f.write(line)
-    
-######################################################
-# optimizer data collection
-######################################################
+    def saveStepToLogFile(self, stpCtr, xNames, x, FNames, F, filename="optimizer-log.csv"):
+        os.makedirs(self.logDir, exist_ok=True)
+        pathname = os.path.join(self.logDir, filename)
+        header = ["simulation", "timestamp", "elapsed_s"] + [str(n) for n in xNames] + [str(n) for n in FNames]
+        xs = [self._csv_cell(v) for v in np.ravel(np.asarray(x, dtype=object))] if x is not None else []
+        fs = [self._csv_cell(v) for v in np.ravel(np.asarray(F, dtype=object))] if F is not None else []
+        now = _dt.datetime.now()
+        elapsed = (now - self.launchTime).total_seconds() if getattr(self, "launchTime", None) else ""
+        row = [int(stpCtr), now.isoformat(timespec="seconds"), elapsed] + xs + fs
+        write_header = not os.path.exists(pathname) or os.path.getsize(pathname) == 0
+        with open(pathname, "a", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            if write_header:
+                w.writerow(header)
+            w.writerow(row)
 
     def updateConvergenceData(self):
         iter, eval = self.OO.get_convergence_data()
@@ -1374,12 +1442,15 @@ class OptimizerIntegrator():
             self.best_eval = eval
         self.iteration = iter
 
-    def saveConvergenceData(self):
-        filename = "convergence-log.csv"
-        pathname = os.path.join(self.dataDir, filename)
-        line = str(self.iteration) + "," + str(self.best_eval) + "\n"
-        with open(pathname, "a") as f:
-            f.write(line)
+    def saveConvergenceData(self, filename="convergence-log.csv"):
+        os.makedirs(self.logDir, exist_ok=True)
+        pathname = os.path.join(self.logDir, filename)
+        write_header = not os.path.exists(pathname) or os.path.getsize(pathname) == 0
+        with open(pathname, "a", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            if write_header:
+                w.writerow(["simulation", "iteration", "best_eval"])
+            w.writerow([int(self.simulationCounter), int(self.iteration), self._csv_cell(self.best_eval)])
 
     def updateSolutionValues(self, printFinal=True):
         self.soln_x_vals = self.OO.get_optimized_soln()

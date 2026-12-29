@@ -14,12 +14,14 @@
 
 import subprocess
 from subprocess import Popen
-from wx import MessageDialog, YES_NO, ID_YES, ICON_QUESTION
+from simulation_integrator.process_runner import SimulatorProcess, BatchRunner
 
 import pandas as pd
 import numpy as np
 
 import sys
+import logging
+logger = logging.getLogger(__name__)
 sys.path.insert(0, './src/simulation_integrator')
 from simulation_integrator.FEKO.templateGen_Design import DesignTemplate
 # from simulation_integrator.FEKO.templateGen_ParamEdit import ParamEditTemplate
@@ -44,7 +46,8 @@ class SimIntegrator_FEKO:
         self.numSimsRunning = 0
         self.simulationSoftwarePath = softwarePath
         self.numLicense = numLicenses
-        self.p = -1 #return code for polling
+        self.process = SimulatorProcess("FEKO")   # subprocess management, no wx
+        self.batch = BatchRunner(self.process, self._batchCmds)
 
         self.DT = None # design template
         self.PT = None # param edit template
@@ -70,51 +73,47 @@ class SimIntegrator_FEKO:
         #instance saved as ['name', '', '']
         return 0
 
-    def runWithScript(self, sim, newSession=True):
-        #TODO: update with script command
-        
-        # cmds = [self.simulationSoftwarePath, "-RunScript", sim]
-        # self.runProcess(cmds, newSession)
-        pass
-      
-    def runWithScriptAndExit(self, sim, newSession=True):
-        # cmds = [self.simulationSoftwarePath, "-RunScriptAndExit", sim]
-        # self.runProcess(cmds, newSession)
-        #TODO: update with script command
-        pass
+    def _cmds(self, sim, and_exit=True):
+        # TODO: FEKO-specific command line. Kept as a stub, as before; the
+        # process plumbing below is shared with the other simulators.
+        return [self.simulationSoftwarePath, sim]
 
+    def _batchCmds(self, sim):
+        return self._cmds(sim, and_exit=True)
+
+    def runWithScript(self, sim, newSession=True):
+        #TODO: update with script command (see _cmds)
+        logger.warning("FEKO: runWithScript is not implemented yet")
+        return False
+
+    def runWithScriptAndExit(self, sim, newSession=True):
+        #TODO: update with script command (see _cmds)
+        logger.warning("FEKO: runWithScriptAndExit is not implemented yet")
+        return False
+
+    def runBatchAndExit(self, files, numLicenses=1, newSession=True):
+        self.batch = BatchRunner(self.process, self._batchCmds)
+        self.batch.run(files, numLicenses)
+
+    def runBatchAndWait(self, files, numLicenses, newSession=True):
+        self.batch = BatchRunner(self.process, self._batchCmds)
+        self.batch.run(files, numLicenses)
+
+    # --- process status: thin wrappers kept for the facade / integrator loop ---
     def runProcess(self, cmds, newSession):
-        proc = self.checkRunningProcess()
-        if proc == -1:
-            self.p = subprocess.Popen(cmds, start_new_session=newSession)
-        else: 
-            dlg = MessageDialog(None, "A simulation thread is currently running. Do you want to stop it and start another?",'Stop simulation?', YES_NO| ICON_QUESTION)
-            result = dlg.ShowModal()
-            if result == ID_YES:
-                #self.p.kill()
-                try:
-                   self.p.terminate() 
-                except Exception as e:
-                    print("EXCEPTION raised when attempting to terminate process. " + str(e))
-                
-                self.p = None
-                self.p = subprocess.Popen(cmds, start_new_session=newSession)
+        return self.process.start(cmds, new_session=newSession)
 
     def checkRunningProcess(self):
-        try:
-            stat = self.p.poll()
-            if stat == 0:
-                self.markProcessFinished()
-            return stat
-        except:
-            return -1
+        return self.process.status()
+
+    def getSimulationRunningBool(self):
+        return self.process.running_bool()
 
     def markProcessFinished(self):
-        self.p = -1
-        
+        self.process.mark_finished()
+
     def terminateRunningProcess(self):
-        self.p.terminate()
-        self.p = -1
+        self.process.terminate()
 
     ##################################################
     # antenna design and build template functions

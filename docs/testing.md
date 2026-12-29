@@ -80,3 +80,18 @@ marker gets removed — that is the intended signal.
   Himmelblau; cat swarm variants need > 6000 step calls to finish.
 * MULTIGLODS handles the 2-output problem poorly (norm ≈ 9) — plumbing is
   what the test checks.
+
+## UI hooks and the wx boundary
+
+Nothing outside `src/gui/` and `src/main.py` imports wx (`test_no_wx_in_core.py`
+fails CI otherwise). Core code that needs the user calls
+`helper_func.ui_hooks` — `schedule`, `message`, `ask_yes_no`, `ask_open_file`,
+`ask_save_file`. Defaults are headless-safe (questions answer `None`, messages
+log, `schedule` uses a `threading.Timer`); `gui/ui_hooks_wx.py` swaps in wx at
+startup. In a test, `ui_hooks.install(ask_yes_no=lambda *a: True)` scripts an
+answer, and `ui_hooks.reset()` restores defaults.
+
+Simulator subprocesses are managed by `simulation_integrator/process_runner.py`
+(`SimulatorProcess`, `BatchRunner`) with an injectable `popen`, so the five
+`simIntegrator_*` classes are unit-testable without any EM software
+(`test_process_runner.py`, `test_sim_integrators_headless.py`).

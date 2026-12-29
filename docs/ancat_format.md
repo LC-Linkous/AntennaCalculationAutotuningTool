@@ -47,6 +47,7 @@ changes; a file newer than the running app is refused with a clear message.
     "name": "PSO_PYTHON",
     "active_checkpoint": "optimizer/state/checkpoint_latest.json",
     "checkpoint_iteration": 140,
+    "run_id": "run_20261229-141503",
     "run_status": "in_progress",
     "surrogate_state_present": false
   },
@@ -59,6 +60,38 @@ When it is `in_progress` and a checkpoint is present, the GUI offers
 **Resume / Start over / View only** on open; Resume stores the checkpoint on the
 optimizer integrator (`pendingCheckpoint`) and it is applied the first time
 *Run* is pressed, after the controller has been configured.
+
+## Where everything lives
+
+```
+<dir>/<name>.ancat                       the project (this file format)
+<dir>/<name>/                            results dir -- bulky, regenerable, never inside the zip
+  output/scripts/                        scripts the user exported by hand
+  output/batch/                          batch-run output
+  output/tmp/
+  output/optimizer/<OPTIMIZER>/<run_id>/ one folder PER RUN (never overwritten by a later run)
+      optimizer_script.<ext>             the script for the current iteration
+      sim/                               the simulator's report exports (what data_processing reads)
+      sim/iter_NNNN/                     archived copy of those exports per simulation (data-collection setting)
+      logs/optimizer-log.csv             one row per simulation: simulation, timestamp, elapsed_s, x..., F...
+      logs/convergence-log.csv           simulation, iteration, best_eval
+<per-user config dir>/config_local.json  EM software path + licenses per software family (machine-local)
+<per-user cache dir>/recent_local.json   recents
+<per-user log dir>/antennaCAT.log        rotating application log (Help -> Open Log Folder)
+```
+
+Per-user dirs come from platformdirs (`%LOCALAPPDATA%\AntennaCAT\...` on
+Windows). Set `ANTENNACAT_HOME=<dir>` to put config and cache under one folder
+(tests do this; portable installs can). The pre-2026 `./config` and `./tmp`
+next to the working directory are copied forward once on first start.
+
+`manifest.optimizer.run_id` names the run folder the saved checkpoint belongs
+to; Resume keeps logging into that folder, Start over makes a new one. The
+log row for a simulation is written when its result is **collected**, so each
+row pairs a geometry with its own fitness.
+
+If the `.ancat` is renamed, the stored (relative) results dir is used when it
+still exists, so `patch.ancat -> patch_v2.ancat` keeps pointing at `patch/`.
 
 ## The three-way state split
 

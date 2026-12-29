@@ -90,7 +90,7 @@ Found by the optimizer contract suite (`tests/contract/`, see `docs/testing.md`)
   until the re-vendoring happens. Build plan §3.2.
 * `tests/golden/` only covers the ANSYS design template. Add CST/EMPIRE/FEKO/
   COMSOL fixtures as they become available.
-* `src/project/config/antennaCAT_config.py` still imports `wx` for colour
-  constants, so `python src/main.py --smoke` needs wxPython installed; the
-  tests stub `wx` instead (`tests/_wx_stub.py`). Build plan Phase 5 removes
-  the import.
+* ~~`antennaCAT_config.py` imports wx~~ Done: nothing outside `src/gui` and
+  `src/main.py` imports wx any more (`tests/unit/test_no_wx_in_core.py`
+  enforces it). UI from core code goes through `helper_func/ui_hooks.py`;
+  `gui/ui_hooks_wx.py` installs the wx implementations at startup.

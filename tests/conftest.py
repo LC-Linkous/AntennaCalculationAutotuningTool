@@ -24,6 +24,11 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_ROOT = REPO_ROOT / "src"
 
+# Per-user program dirs (config_local.json, recents) must never be the real
+# ones during tests. antennaCAT_config reads this at import time.
+import tempfile as _tempfile
+os.environ.setdefault("ANTENNACAT_HOME", _tempfile.mkdtemp(prefix="antennacat-tests-"))
+
 # Import bootstrap: mirror how main.py sees the world (source-run channel).
 for p in (str(SRC_ROOT), str(Path(__file__).resolve().parent)):  # src/ and tests/ (harness modules)
     if p not in sys.path:

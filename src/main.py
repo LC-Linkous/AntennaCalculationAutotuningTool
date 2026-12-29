@@ -15,9 +15,10 @@ import sys
 def setup_logging():
     # rotating per-user log file + crash hook (helper_func/diagnostics.py).
     # Help -> "Open log folder" shows where it went.
-    from helper_func import diagnostics
+    from helper_func import diagnostics, app_dirs
     diagnostics.setup_logging()
     diagnostics.install_excepthook()
+    app_dirs.startup()
 
 
 def smoke_test():

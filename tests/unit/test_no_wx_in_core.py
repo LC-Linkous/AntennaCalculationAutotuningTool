@@ -13,18 +13,14 @@ import pytest
 
 SRC = pathlib.Path(__file__).resolve().parents[2] / "src"
 
-# wx-free today; any `import wx` here fails CI
-CORE_DIRS = ["project", "helper_func", "data_processing", "AntennaCalculator"]
+# Everything outside src/gui and src/main.py is wx-free; any `import wx`
+# here fails CI. UI goes through helper_func/ui_hooks.py (gui/ui_hooks_wx.py
+# installs the wx implementations at startup).
+CORE_DIRS = ["project", "helper_func", "data_processing", "AntennaCalculator",
+             "optimizers", "simulation_integrator", "batch"]
 
-# known remaining couplings (Phase 5 work); remove entries as they are fixed
-STILL_COUPLED = {
-    "optimizers/optimizer_integrator.py",
-    "simulation_integrator/ANSYS/simIntegrator_ANSYS.py",
-    "simulation_integrator/CST/simIntegrator_CST.py",
-    "simulation_integrator/EMPIRE/simIntegrator_EMPIRE.py",
-    "simulation_integrator/FEKO/simIntegrator_FEKO.py",
-    "simulation_integrator/COMSOL/simIntegrator_COMSOL.py",
-}
+# known remaining couplings; empty, and must stay that way
+STILL_COUPLED = set()
 
 _IMPORT_WX = re.compile(r"^\s*(import\s+wx\b|from\s+wx\b)", re.M)
 
@@ -45,7 +41,7 @@ def test_still_coupled_list_is_current():
     when a NEW wx import appears in optimizers/ or simulation_integrator/."""
     actual = {
         str(p.relative_to(SRC)).replace("\\", "/")
-        for p in _files(["optimizers", "simulation_integrator"])
+        for p in _files(CORE_DIRS)
         if _IMPORT_WX.search(p.read_text(encoding="utf-8", errors="replace"))
     }
     assert actual == STILL_COUPLED, (

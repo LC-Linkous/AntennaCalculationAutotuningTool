@@ -69,7 +69,7 @@ TMP_DIR = os.path.join(OUTPUT_DIR, "tmp")
 OPTIMIZER_DIR =  os.path.join(OUTPUT_DIR, "optimizer")
 
 ## list for directories - used for error checking. If anything else is missing, there are other issues
-DIR_LIST = {OUTPUT_DIR, SCRIPTS_DIR, TMP_DIR, OPTIMIZER_DIR}
+DIR_LIST = {OUTPUT_DIR, SCRIPTS_DIR, BATCH_OUTPUT, TMP_DIR, OPTIMIZER_DIR}
 
 #logs
 SIMULATION_OUTPUT_LOG_NAME = "SIMULATION_SOFTWARE_LOG.log"
@@ -97,19 +97,33 @@ FEKO_DIR = os.path.join(SOURCE_CODE_DIR, "simulation_integrator", "FEKO")
 
 
 ## AntennaCAT software files for cache and other user memory files
-# starts from current working directory FOR NOW
-# TODO: update toggle for the .exe version
-if ANTENNACAT_EXE == True:
-    #might need to load in file depending on how the .exe locs can be saved
-    pass
+# Program (machine-local, per-user) directories.
+#
+# These used to hang off os.getcwd() ("./config", "./tmp"), so the simulator
+# path, licenses and recents silently depended on the directory AntennaCAT was
+# launched FROM (VS Code vs. a shortcut vs. an installer). They now live in
+# the per-user locations platformdirs gives for this OS:
+#   Windows  %LOCALAPPDATA%\AntennaCAT\            (config)   ...\AntennaCAT\Cache (tmp)
+#   macOS    ~/Library/Application Support/AntennaCAT   ~/Library/Caches/AntennaCAT
+#   Linux    ~/.config/AntennaCAT                       ~/.cache/AntennaCAT
+# helper_func/app_dirs.py creates them and copies a legacy ./config,./tmp
+# forward once. Override for tests/portable use with ANTENNACAT_HOME=<dir>.
+ROOT_PATH = os.getcwd()   # still used for source-tree resources (media, templates)
 
-else:
-    #use current working directory
-    ROOT_PATH = os.getcwd()
+def _program_dirs():
+    home = os.environ.get("ANTENNACAT_HOME")
+    if home:
+        return os.path.join(home, "tmp"), os.path.join(home, "config")
+    try:
+        import platformdirs
+        return (platformdirs.user_cache_dir("AntennaCAT", appauthor=False),
+                platformdirs.user_config_dir("AntennaCAT", appauthor=False))
+    except Exception:   # platformdirs missing: fall back to the old CWD layout
+        return os.path.join(ROOT_PATH, "tmp"), os.path.join(ROOT_PATH, "config")
 
-
-PROG_TEMP_PATH = os.path.join(ROOT_PATH, "tmp")
-PROG_CONFIG_PATH = os.path.join(ROOT_PATH, "config")
+PROG_TEMP_PATH, PROG_CONFIG_PATH = _program_dirs()
+LEGACY_PROG_TEMP_PATH = os.path.join(ROOT_PATH, "tmp")       # pre-2026 locations, migrated once
+LEGACY_PROG_CONFIG_PATH = os.path.join(ROOT_PATH, "config")
 PROG_DIR_LIST = {PROG_TEMP_PATH, PROG_CONFIG_PATH}
 
 # cache files

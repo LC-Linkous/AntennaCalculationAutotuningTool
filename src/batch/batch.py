@@ -10,7 +10,7 @@
 
 import os
 import os.path
-import wx
+from helper_func import ui_hooks   # UI via hooks; no wx in batch
 import numpy as np
 import pandas as pd
 
@@ -121,9 +121,8 @@ class Batch:
             msg = "These parameters result in a total of " + str(combinationCtr) + \
                 " simulations. Continue anyways?"
             logger.debug(msg)
-            dlg = wx.MessageDialog(None, msg,'WARNING',wx.YES_NO | wx.ICON_QUESTION)
-            result = dlg.ShowModal()
-            if result == wx.ID_YES:
+            answer = ui_hooks.ask_yes_no(msg, 'WARNING')
+            if answer is True:
                 msg = "Attempting matrix meshing."
                 self.updateStatusText(msg)
                 
@@ -140,7 +139,7 @@ class Batch:
             self.updateStatusText(msg)
         except Exception as e:
                 msg = "Matrix mesh failure. " + str(combinationCtr) +  " combinations exceeds available memory. Try a larger delta."
-                wx.MessageBox(msg, 'Error', wx.OK | wx.ICON_ERROR)
+                ui_hooks.message(msg, 'Error', 'error')
                 self.updateStatusText(msg)
                 self.updateStatusText(e)
                 msg = "Operation cancelled."

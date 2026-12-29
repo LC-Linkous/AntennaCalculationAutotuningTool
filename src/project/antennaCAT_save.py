@@ -70,10 +70,12 @@ class SaveAntennaCATProject():
             logger.warning(f"could not store machine-local settings: {e}")
 
         checkpoint, iteration, status = self.collectOptimizerCheckpoint()
+        run_id = getattr(self.OO, "runId", None) if self.OO is not None else None
         ancat_format.save_project(filepath, self.DC, self.PC,
                                   checkpoint=checkpoint,
                                   checkpoint_iteration=iteration,
-                                  run_status=status)
+                                  run_status=status,
+                                  run_id=run_id if checkpoint is not None else None)
 
 
     def collectOptimizerCheckpoint(self):
