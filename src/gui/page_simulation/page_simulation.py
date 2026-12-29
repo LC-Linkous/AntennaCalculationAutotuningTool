@@ -165,8 +165,10 @@ class SimulationPage(wx.Panel):
             pathname = self.PC.getScriptDirectory()
             fileExt = self.SO.getExpectedScriptFileExtension()
             pathname = os.path.join(pathname, "exported-design-and-simulation" + str(fileExt))
-            fIO.writeOut(pathname, scriptTxt)
-            msg = "file exported to " + str(pathname)
+            if fIO.writeOut(pathname, scriptTxt):
+                msg = "file exported to " + str(pathname)
+            else:
+                msg = "ERROR: file NOT exported (see log): " + str(pathname)
             self.updateSummaryText(msg)
         except Exception as e:
                 msg = "Cannot save current data in file " + str(pathname)

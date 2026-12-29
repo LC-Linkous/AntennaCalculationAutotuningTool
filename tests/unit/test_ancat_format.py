@@ -355,12 +355,16 @@ class TestLegacyPickle:
         DC2.import_DC(loaded.DC_import)
         _frames_equal(DC2.designParams, DC.designParams)
 
-        # re-save upgrades to the zip format in place
+        # re-save upgrades to the zip format in place, keeping a .bak of the pickle
         PC2 = ProjectConfiguration()
         PC2.import_PC(_top_up(PC2, loaded.PC_import))
+        original = open(path, "rb").read()
         af.save_project(path, DC2, PC2)
         assert af.is_zip_project(path)
         assert af.load_project(path).ok
+        assert open(path + ".bak", "rb").read() == original
+        af.save_project(path, DC2, PC2)          # zip over zip: no new backup
+        assert not os.path.exists(path + ".bak.1")
 
 
 # ---------------------------------------------------------------------------

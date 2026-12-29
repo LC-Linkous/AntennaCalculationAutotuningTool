@@ -1,24 +1,24 @@
 ##--------------------------------------------------------------------\
 #   AntennaCAT CI (build plan Phase 0.3)
 #
-#   Matrix: {py 3.10, 3.13} x {numpy 2.1.x, latest 2.x} x {windows, ubuntu}
+#   Environment comes from uv.lock (`uv sync`), the same "known good" set a
+#   developer gets. The numpy axis of the matrix is then overridden inside
+#   the project venv with `uv pip install numpy==...` (NOT --system: that
+#   flag cannot see uv-managed interpreters) and tests run with
+#   `uv run --no-sync` so the override is not reverted.
+#
+#   Matrix: {py 3.10, 3.13} x {numpy 2.1.x, lock/latest 2.x} x {windows, ubuntu}
 #   Windows matters: AntennaCAT is Windows-primary (EM software integration)
 #   and several historical bugs were Windows-specific.
 #
 #   Jobs:
-#     tests        — non-GUI suite (unit / golden / baseline / contract). Where
-#                    wxPython is not installed, core modules run under the
-#                    temporary wx test stub (Phase 5 removes wx from core,
-#                    then the stub is deleted).
+#     tests        — non-GUI suite (unit / golden / baseline / contract /
+#                    integration incl. the headless end-to-end). wxPython is a
+#                    Windows/macOS dependency (see pyproject); on Linux the
+#                    suite runs core modules under the wx test stub.
 #     tests-gui    — GUI import smoke on Windows (prebuilt wxPython wheels).
-#     source-run   — Channel A guard: fresh clone + deps + `main.py --smoke`.
-#                    Any refactor that breaks F5-from-source fails here.
-#
-#   Interpreter + installer: actions/setup-python + pip. (`uv pip install
-#   --system` cannot see the uv-managed interpreter that setup-uv's
-#   python-version input installs — that was the "No system Python
-#   installation found" failure.) Move to `uv sync` once uv.lock is
-#   committed (build plan 0.1).
+#     source-run   — Channel A guard: fresh clone + `uv sync` + `main.py --smoke`.
+#                    Runs on Windows AND Linux now that --smoke needs no wx.
 ##--------------------------------------------------------------------\
 
 name: CI
@@ -29,6 +29,7 @@ on:
   pull_request:
   workflow_dispatch:
 
+
 jobs:
   tests:
     name: tests (py${{ matrix.python }}, numpy ${{ matrix.numpy }}, ${{ matrix.os }})
@@ -38,23 +39,25 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.13"]
-        numpy: ["2.1.*", "2.*"]
+        numpy: ["2.1.*", "lock"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Install test deps (core numeric stack only; wx via stub)
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "numpy==${{ matrix.numpy }}" "pandas>=2.2,<4" "matplotlib>=3.9,<4" pytest ezdxf Pint pillow platformdirs
+          enable-cache: true
+      - name: Sync locked environment (+ dev group)
+        run: uv sync --locked --group dev
+      - name: Override numpy for this matrix cell
+        if: matrix.numpy != 'lock'
+        run: uv pip install "numpy==${{ matrix.numpy }}"
       - name: Show resolved versions
-        run: python -c "import sys, numpy, pandas, matplotlib; print(sys.version); print('numpy', numpy.__version__, 'pandas', pandas.__version__, 'matplotlib', matplotlib.__version__)"
+        run: uv run --no-sync python -c "import sys, numpy, pandas, matplotlib; print(sys.version); print('numpy', numpy.__version__, 'pandas', pandas.__version__, 'matplotlib', matplotlib.__version__)"
       - name: Run non-GUI test suite
-        run: python -m pytest -m "not gui and not simsoftware and not slow" -ra
-      - name: Run slow baseline (numpy latest only, to bound CI time)
-        if: matrix.numpy == '2.*'
-        run: python -m pytest -m "slow and not simsoftware" -ra
+        run: uv run --no-sync python -m pytest -m "not gui and not simsoftware and not slow" -ra
+      - name: Run slow baseline (lock numpy only, to bound CI time)
+        if: matrix.numpy == 'lock'
+        run: uv run --no-sync python -m pytest -m "slow and not simsoftware" -ra
 
   tests-gui:
     name: GUI import smoke (windows, py${{ matrix.python }})
@@ -65,15 +68,14 @@ jobs:
         python: ["3.12"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Install full dependency set (prebuilt wxPython wheel on Windows)
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pytest
+          enable-cache: true
+      - name: Sync locked environment (includes wxPython on Windows)
+        run: uv sync --locked --group dev
       - name: GUI import smoke tests
-        run: python -m pytest tests/unit/test_import_smoke.py -m "gui" -ra
+        run: uv run --no-sync python -m pytest tests/unit/test_import_smoke.py -m "gui" -ra
 
   source-run:
     name: Channel A guard — run from source (${{ matrix.os }})
@@ -81,16 +83,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
+          enable-cache: true
       - name: Install exactly what a fresh contributor installs
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+        run: uv sync --locked
       - name: Launch main.py in smoke mode (the F5 path)
         working-directory: .
-        run: python src/main.py --smoke
+        run: uv run --no-sync python src/main.py --smoke
+      - name: pip fallback path (locked-down machines) still resolves
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python -m venv .pipvenv
+          .pipvenv/bin/python -m pip install --quiet --upgrade pip
+          .pipvenv/bin/python -m pip install --quiet -r requirements.txt
+          .pipvenv/bin/python src/main.py --smoke

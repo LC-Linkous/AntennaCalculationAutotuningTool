@@ -54,6 +54,14 @@ class MenuBar(wx.MenuBar):
         documentation = wx.MenuItem(helpMenu, id=30, text = "&Documentation", kind = wx.ITEM_NORMAL) 
         helpMenu.Append(documentation)             
         helpMenu.AppendSeparator()    
+        ## diagnostics (build plan 4.4 / 2.3)
+        checkProject = wx.MenuItem(helpMenu, id=32, text = "&Check Project File...", kind = wx.ITEM_NORMAL)
+        checkProject.SetHelp("Validate a .ancat file without opening it (for bug reports)")
+        helpMenu.Append(checkProject)
+        openLogs = wx.MenuItem(helpMenu, id=33, text = "Open &Log Folder", kind = wx.ITEM_NORMAL)
+        openLogs.SetHelp("Open the folder containing antennaCAT.log")
+        helpMenu.Append(openLogs)
+        helpMenu.AppendSeparator()
         ## about
         about = wx.MenuItem(helpMenu, id=31, text = "&About", kind = wx.ITEM_NORMAL) 
         helpMenu.Append(about)             
@@ -91,3 +99,7 @@ class MenuBar(wx.MenuBar):
             logger.debug("documentation call not set")
         elif id == 31: #about
             logger.debug("about page call not set")
+        elif id == 32: #check project file
+            self.parent.checkProjectFile()
+        elif id == 33: #open log folder
+            self.parent.openLogFolder()

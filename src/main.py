@@ -13,12 +13,11 @@ import sys
 
 
 def setup_logging():
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        filename='antennaCAT.log',
-        filemode='a' # Use 'a' to append logs, 'w' to overwrite
-    )
+    # rotating per-user log file + crash hook (helper_func/diagnostics.py).
+    # Help -> "Open log folder" shows where it went.
+    from helper_func import diagnostics
+    diagnostics.setup_logging()
+    diagnostics.install_excepthook()
 
 
 def smoke_test():

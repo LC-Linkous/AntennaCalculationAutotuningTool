@@ -8,7 +8,10 @@
 ##--------------------------------------------------------------------\
 
 import os #for dealing with windows/linux path differences
-import wx
+# NOTE: no `import wx` here. This module is imported by every non-GUI module
+# (project, optimizers, simulation_integrator, tests, main.py --smoke), so it
+# must stay importable without wxPython. Colours are plain (R, G, B) tuples;
+# wx.Window.SetBackgroundColour() and wx.Colour() accept them directly.
 
 # debug messages printed to terminal
 DEBUG = True
@@ -24,12 +27,12 @@ HEIGHT = 810
 PANEL_HEIGHT = 450
 PANEL_WIDTH = 400
 SIDEBAR_COLOR ='Thistle'
-#pale_turquoise = wx.Colour(175, 238, 238) 
-robin_egg_blue = wx.Colour(176, 224, 230) #Not an eyesore
-light_blue = wx.Colour(190, 238, 230)
-antennaCAT_default_blue = wx.Colour(190, 220, 220) #'Light Blue', but a little warmer
-MAIN_BACKGROUND_COLOR =  antennaCAT_default_blue
-GREY_BACKGROUND_COLOR = wx.Colour(234, 234, 234)
+#pale_turquoise = (175, 238, 238) 
+robin_egg_blue = (176, 224, 230) #Not an eyesore
+light_blue = (190, 238, 230)
+antennaCAT_default_blue = (190, 220, 220) #'Light Blue', but a little warmer
+MAIN_BACKGROUND_COLOR =  antennaCAT_default_blue   # (R, G, B); pass straight to SetBackgroundColour
+GREY_BACKGROUND_COLOR = (234, 234, 234)
 ALTERNATE_COLORS = ['Medium Goldenrod','Pale Green', 'Light Green', 'Light Steel Blue']
 DEFAULT_COLORS = ['blue','orange','green','red','purple','brown','pink','grey',
                   'olive','cyan']

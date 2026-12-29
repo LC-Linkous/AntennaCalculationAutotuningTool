@@ -1,12 +1,15 @@
 # Testing AntennaCAT
 
 ```
-pip install -r requirements.txt pytest      # wxPython optional: tests stub it when missing
-pytest                                      # whole suite, ~25 s without GUI
-pytest tests/contract                       # optimizer controllers only
-pytest -m "not slow"                        # CI default
-pytest tests/golden --update-golden         # regenerate template golden files on purpose
+uv sync --group dev                         # locked env + pytest/ruff/pre-commit
+uv run pytest                               # whole suite, ~25 s without GUI
+uv run pytest tests/contract                # optimizer controllers only
+uv run pytest -m "not slow"                 # CI default
+uv run pytest tests/golden --update-golden  # regenerate template golden files on purpose
+uv run pytest tests/integration/test_headless_e2e.py   # new -> run -> save -> reopen -> resume, no GUI
 ```
+(`pip install -r requirements.txt pytest` + plain `pytest` works too; wxPython is
+optional for the suite, it is stubbed when missing.)
 
 `tests/conftest.py` puts `src/` and `tests/` on `sys.path`, installs a `wx`
 stub when wxPython is not importable (so the nine non-GUI modules that import
@@ -21,7 +24,7 @@ vendored optimizers deterministic (they construct an unseeded `MT19937()`).
 | `tests/golden/` | byte-for-byte template generation (ANSYS; add other simulators as fixtures arrive) |
 | `tests/baseline/` | pre-overhaul behaviour of the raw vendored swarm classes |
 | `tests/contract/` | **the optimizer controller contract** — every optimizer through the real `OptimizerIntegrator` with GUI-shaped parameter frames |
-| `tests/integration/` | surrogate pipeline and project checkpoint → resume, end to end (no HFSS) |
+| `tests/integration/` | surrogate pipeline, project checkpoint → resume, and the **headless end-to-end** (`test_headless_e2e.py`): real integrator loop pumped without wx against `tests/headless/mock_simulator.py`, which writes ANSYS-format CSVs that the real `data_processing` parses |
 
 ## The optimizer harness (`tests/optimizer_harness.py`)
 

@@ -11,8 +11,25 @@
 # Generic helper functions
 #######################################################################
 
-import wx
+import logging
 import os
+
+logger = logging.getLogger(__name__)
+
+# No wx in here: this module is used by optimizer_integrator and the template
+# generators. Errors are logged and reported through the returned noErrors
+# flag; the GUI layer decides whether to show a dialog. (Set
+# fileIO_helperFuncs.error_hook = callable(msg) to get a popup, see gui_main.)
+error_hook = None
+
+
+def _report(msg):
+    logger.error(msg)
+    if error_hook is not None:
+        try:
+            error_hook(msg)
+        except Exception as e:  # a broken hook must never mask the real error
+            logger.error(f"fileIO error_hook failed: {e}")
 
 #######################################################################
 # Writing Out Files
@@ -34,11 +51,11 @@ def errorCheckOut(projectPath, inputTxt):
     noErrors = True
     if projectPath==None:
         noErrors = False
-        wx.MessageBox('Invalid path for file.', 'Error', wx.OK | wx.ICON_ERROR)
+        _report('Invalid path for file.')
         return noErrors
     if inputTxt==[] or inputTxt==[[]] or inputTxt==None or inputTxt==str(None):
         noErrors = False
-        wx.MessageBox('No file data. File will not be written.', 'Error', wx.OK | wx.ICON_ERROR)
+        _report('No file data. File will not be written.')
     return noErrors
 
 #######################################################################
@@ -67,9 +84,9 @@ def errorCheckIn(projectPath):
     noErrors = True
     if projectPath==None:
         noErrors = False
-        wx.MessageBox('Invalid path for file. No path information.', 'Error', wx.OK | wx.ICON_ERROR)
+        _report('Invalid path for file. No path information.')
         return noErrors
     if os.path.exists(projectPath)==False:
         noErrors = False
-        wx.MessageBox('Invalid path for file.', 'Error', wx.OK | wx.ICON_ERROR)
+        _report('Invalid path for file.')
     return noErrors

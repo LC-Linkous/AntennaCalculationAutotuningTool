@@ -380,6 +380,20 @@ def _unwrap(v):
     return v
 
 
+def backup_legacy_file(filepath):
+    """Copy a legacy project to <name>.ancat.bak (or .bak.1, .bak.2, ... if
+    that exists) before it is overwritten with the zip format. Returns the
+    backup path."""
+    import shutil
+    bak = filepath + ".bak"
+    n = 1
+    while os.path.exists(bak):
+        bak = f"{filepath}.bak.{n}"
+        n += 1
+    shutil.copy2(filepath, bak)
+    return bak
+
+
 def write_archive(filepath, members):
     """Atomically write {archive_path: text} as a zip to filepath."""
     tmp = filepath + ".tmp"
@@ -399,11 +413,16 @@ def save_project(filepath, DC, PC, *, checkpoint=None, run_status="not_started",
     """Save DC/PC (and optionally an optimizer checkpoint dict) to filepath.
     Preserves the 'created' stamp of an existing .ancat at that path."""
     previous = None
-    if os.path.exists(filepath) and is_zip_project(filepath):
-        try:
-            previous = read_manifest(filepath)
-        except AncatFormatError:
-            previous = None
+    if os.path.exists(filepath):
+        if is_zip_project(filepath):
+            try:
+                previous = read_manifest(filepath)
+            except AncatFormatError:
+                previous = None
+        elif not is_empty_file(filepath):
+            # upgrading a legacy (pickle) project in place: keep the original
+            bak = backup_legacy_file(filepath)
+            logger.info(f"legacy project backed up to {bak}")
     members = build_payload(filepath, DC.export_DC(), PC.export_PC(), checkpoint=checkpoint,
                             run_status=run_status, checkpoint_iteration=checkpoint_iteration,
                             previous_manifest=previous)

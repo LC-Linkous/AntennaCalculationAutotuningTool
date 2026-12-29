@@ -25,6 +25,8 @@ sys.path.insert(0, './project/')
 from project.antennaCAT_project import AntennaCATProject
 
 import project.config.antennaCAT_config as c
+import helper_func.fileIO_helperFuncs as fIO
+from helper_func import diagnostics
 from project.config.design_config import DesignConfiguration
 from project.config.project_config import ProjectConfiguration
 
@@ -50,6 +52,11 @@ class GFrame(wx.Frame):
         wx.Frame.__init__(self, parent=parent, title=title, size=(WIDTH, HEIGHT))
         self.SetIcon(wx.Icon(ANTENNACAT_ICON_FILE, wx.BITMAP_TYPE_PNG))
         self.Bind(wx.EVT_CLOSE, self.onClose)
+
+        # core modules have no wx; route their file-IO errors to a dialog here
+        fIO.error_hook = lambda msg: wx.MessageBox(msg, 'Error', wx.OK | wx.ICON_ERROR)
+        # uncaught exceptions: full traceback is already in the log; tell the user where
+        diagnostics.on_uncaught = self.onUncaughtException
 
         self.DC = DesignConfiguration()
         self.PC = ProjectConfiguration()
@@ -96,6 +103,51 @@ class GFrame(wx.Frame):
 
     def openSettings(self):
         self.panel_btnMenu.btnSettingsClicked()
+
+    # --- Help menu diagnostics -------------------------------------------
+
+    def onUncaughtException(self, exc_type, exc_value, tb, log_file):
+        msg = ("AntennaCAT hit an unexpected error:\n\n"
+               + f"{exc_type.__name__}: {exc_value}\n\n"
+               + f"The full traceback was written to:\n{log_file}\n\n"
+               + "Help -> Open Log Folder opens that location. Please attach the log "
+               + "(and the project file, if any) to a bug report.")
+        try:
+            wx.CallAfter(wx.MessageBox, msg, 'Unexpected error', wx.OK | wx.ICON_ERROR)
+        except Exception:
+            pass
+
+    def openLogFolder(self):
+        folder = diagnostics.get_log_dir()
+        if not diagnostics.open_folder(folder):
+            wx.MessageBox("Log folder:\n" + folder, 'Log folder', wx.OK | wx.ICON_INFORMATION)
+
+    def checkProjectFile(self):
+        with wx.FileDialog(self, "Check antennaCAT project file", wildcard="AntennaCAT files (*.ancat)|*.ancat|All files (*.*)|*.*",
+                style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as fileDialog:
+            if fileDialog.ShowModal() == wx.ID_CANCEL:
+                return
+            pathname = fileDialog.GetPath()
+        issues = AntennaCATProject.validateProjectFile(pathname)
+        if not issues:
+            try:
+                from project.ancat_format import read_manifest
+                m = read_manifest(pathname)
+                detail = (f"format v{m.get('format_version')}, saved by AntennaCAT {m.get('app_version')} "
+                          f"on {m.get('modified')}\noptimizer: {(m.get('optimizer') or {}).get('name')}, "
+                          f"run status: {(m.get('optimizer') or {}).get('run_status')}")
+            except Exception:
+                detail = ""
+            wx.MessageBox("Project file is valid.\n\n" + detail, 'Check Project File', wx.OK | wx.ICON_INFORMATION)
+            return
+        errors = [str(i) for i in issues if i.severity == "error"]
+        warnings = [str(i) for i in issues if i.severity != "error"]
+        text = ""
+        if errors:
+            text += "Errors (file will not open):\n  " + "\n  ".join(errors) + "\n\n"
+        if warnings:
+            text += "Warnings:\n  " + "\n  ".join(warnings)
+        wx.MessageBox(text, 'Check Project File', wx.OK | (wx.ICON_ERROR if errors else wx.ICON_WARNING))
     
     def openHome(self):
         self.panel_btnMenu.btnProjectClicked()
@@ -196,8 +248,17 @@ class GFrame(wx.Frame):
             it = int(checkpoint.get("iter", [None])[0])
         except Exception:
             pass
+        surrogate_note = ""
+        try:
+            if bool(self.DC.getOptimizerParameters()["use_surrogate_bool"][0]):
+                surrogate_note = ("\n\nNote: this run used a surrogate model. The optimizer state is "
+                                  "restored, but the surrogate is NOT saved and will be refit from "
+                                  "scratch as new simulations come in (cold resume).")
+        except Exception:
+            pass
         msg = ("This project was saved while an optimization was in progress"
                + (f" (iteration {it})." if it is not None else ".")
+               + surrogate_note
                + "\n\nYes: RESUME from the saved checkpoint when Run is pressed."
                + "\nNo: START OVER with the saved optimizer settings."
                + "\nCancel: view only (do not touch optimizer state).")

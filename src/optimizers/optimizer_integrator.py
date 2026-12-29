@@ -97,6 +97,10 @@ class OptimizerIntegrator():
         self.SO = SO
         self.OO = None #optimizer object. to be selcted 
         self.pendingCheckpoint = None # export_swarm() dict from an opened .ancat; applied on first run (Resume)
+        # loop() re-schedules itself through this hook. The GUI uses wx.CallLater;
+        # a headless driver (tests/headless, batch runs) replaces it with a queue
+        # and pumps the loop synchronously. Signature: schedule(millis, callable).
+        self.schedule = self._wx_schedule
         self.DP = None # data processing obj. to be selected
 
         # default constants that will be worked into configs later
@@ -121,6 +125,8 @@ class OptimizerIntegrator():
 
         self.simRunningBool = False
         self.dataProcessingDone = True
+        self.resultReady = False       # processDataFromFiles produced F for the launched point
+        self.collectingResult = False  # inside the collect phase of the handshake
 
         self.enableRunBool = False
         self.firstRunBool = True
@@ -146,6 +152,9 @@ class OptimizerIntegrator():
 ####################################################
     
     #general output
+    def _wx_schedule(self, millis, fn):
+        wx.CallLater(millis, fn)
+
     def updateStatusText(self, t):
         self.parent.updateStatusText(t)
 
@@ -207,6 +216,8 @@ class OptimizerIntegrator():
 
         self.simRunningBool = False
         self.dataProcessingDone = True
+        self.resultReady = False       # processDataFromFiles produced F for the launched point
+        self.collectingResult = False  # inside the collect phase of the handshake
 
         self.enableRunBool = False
         self.firstRunBool = True
@@ -810,7 +821,7 @@ class OptimizerIntegrator():
                 self.SO.terminateRunningProcess() # force kill simulation thread
                 self.resetVarsSimError()
                 self.simRunningBool, noError = self.checkIfSimulationIsRunning() # check status
-            wx.CallLater(3000, self.loop) #call 2 seconds later
+            self.schedule(3000, self.loop) #call 2 seconds later
 
         else: #simulation not running
             self.postSimulationCleanup(False)
@@ -827,49 +838,72 @@ class OptimizerIntegrator():
                     return # done
                 
                 # Schedule next loop to run optimizer step
-                wx.CallLater(50, self.loop)
+                self.schedule(50, self.loop)
             else:
-                # ADDING THE ELSE HAS BEEN AN EDIT TO HELP WITH THE DOUBLE SIM PROBLEM
-                # Data is processed, run optimizer step
-                # This will start a NEW simulation and set simRunningBool = True
-                # completeBool = self.optimizerStep()
-
-                # optimizer step process
-                # step through optimizer processing
+                # Data is processed. Two-phase objective handshake:
+                #
+                #   collect : call_objective(allow_update=True)  -> the optimizer
+                #             re-asks for the SAME point; we hand back the result
+                #             that processDataFromFiles() just produced for it and
+                #             the optimizer commits it.
+                #   step    : the optimizer updates from the committed fitness and
+                #             proposes the next point.
+                #   launch  : call_objective(allow_update=False) -> the optimizer
+                #             asks for the NEW point; we write the script and start
+                #             the simulation, and the optimizer commits nothing.
+                #
+                # Before this handshake the loop made ONE call per iteration, which
+                # (because the simulation is asynchronous) returned the PREVIOUS
+                # point's result for the CURRENT point: every candidate was scored
+                # with its predecessor's geometry. See tests/integration/
+                # test_headless_e2e.py::test_each_point_is_scored_with_its_own_result.
                 self.stepCounter = self.stepCounter + 1
                 msg = "optimizer running step " + str(self.stepCounter)
                 self.updateStatusText(msg)
-                
 
-                # the way the optimizers work, 
-                # this will EVALUATE the last optimizer input if it's done,
-                # AND THEN setup the NEXT input to be evaluated 
+                if self.resultReady == True:
+                    self.collectingResult = True
+                    self.OO.setAllowUpdate(True)
+                    self.OO.callObjective()      # obj_func returns the cached result, no launch
+                    self.collectingResult = False
+                    self.resultReady = False
+
+                    completeBool = self.checkIfComplete()
+                    if completeBool == True:
+                        return # done
+
+                # the optimizer updates from the committed fitness and sets up
+                # the NEXT input to be evaluated
                 self.OO.step()
 
-                # check if optimizer is complete
                 completeBool = self.checkIfComplete()
                 if completeBool == True:
                     return # done
-                
-                
-                # call the objective function, control 
-                # when it is allowed to update and return 
-                # control to optimizer
+
+                # launch: ask for the new point without committing a result
+                simsBefore = self.simulationCounter
+                self.OO.setAllowUpdate(False)
                 self.OO.callObjective()
 
-                # check if optimizer is complete
                 completeBool = self.checkIfComplete()
-                # self.updateStatusText("after objective complete bool")
-                # self.updateStatusText(completeBool)
                 if completeBool == True:
                     return # done
 
+                if self.simulationCounter == simsBefore and self.simRunningBool == False:
+                    # The optimizer did not call the objective in its non-committing
+                    # phase (e.g. an optimizer whose call_objective(False) returns
+                    # early). Nothing is running, so the loop would spin forever.
+                    msg = "ERROR: optimizer did not request an evaluation; it needs a " \
+                          "synchronous objective, which the simulation loop cannot provide. Stopping."
+                    logger.error(msg)
+                    self.updateStatusText(msg)
+                    self.stopBool = True
+                    self.stopLooping()
+                    return
 
-                
-                # self.updateStatusText("hitting CallLater")
                 # if it's multiGLODS, we might step 200+ times before running another simulation
                 # other optimizers will immediately start a new simulation instance if NEEDED
-                wx.CallLater(50, self.loop) 
+                self.schedule(50, self.loop) 
 
 
 
@@ -964,6 +998,10 @@ class OptimizerIntegrator():
     def processDataAndRunSimulation(self, x, numOutVars=2):
 
         noError = True
+        if self.collectingResult == True:
+            # collect phase: the optimizer is re-asking for the point whose
+            # simulation just finished. Hand back its result; do NOT launch.
+            return self.F, True
         #def processDataAndRunSimulation(self, parent, x):
         #inputs:
         #   parent: the parent class passed through
@@ -1055,6 +1093,7 @@ class OptimizerIntegrator():
 
 
         self.dataProcessingDone = True
+        self.resultReady = True
         msg = "done processing data"
         self.updateStatusText(msg)
 
@@ -1270,8 +1309,10 @@ class OptimizerIntegrator():
 
 
     def saveScriptFile(self, script, filename):
-        fIO.writeOut(filename, script)
-        msg = "file exported to " + str(filename)
+        if fIO.writeOut(filename, script):
+            msg = "file exported to " + str(filename)
+        else:
+            msg = "ERROR: file NOT exported (see log): " + str(filename)
         self.updateStatusText(msg)
 
 
