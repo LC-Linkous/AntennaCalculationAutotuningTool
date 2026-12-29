@@ -1,0 +1,79 @@
+# Testing AntennaCAT
+
+```
+pip install -r requirements.txt pytest      # wxPython optional: tests stub it when missing
+pytest                                      # whole suite, ~25 s without GUI
+pytest tests/contract                       # optimizer controllers only
+pytest -m "not slow"                        # CI default
+pytest tests/golden --update-golden         # regenerate template golden files on purpose
+```
+
+`tests/conftest.py` puts `src/` and `tests/` on `sys.path`, installs a `wx`
+stub when wxPython is not importable (so the nine non-GUI modules that import
+`wx` still load), and provides the `seeded_optimizers` fixture that makes the
+vendored optimizers deterministic (they construct an unseeded `MT19937()`).
+
+## Layout
+
+| Dir | What it pins |
+|---|---|
+| `tests/unit/` | `numeric_boundary`, `.ancat` format + save/open drivers, config dict round trips, surrogate model shapes, import smoke |
+| `tests/golden/` | byte-for-byte template generation (ANSYS; add other simulators as fixtures arrive) |
+| `tests/baseline/` | pre-overhaul behaviour of the raw vendored swarm classes |
+| `tests/contract/` | **the optimizer controller contract** — every optimizer through the real `OptimizerIntegrator` with GUI-shaped parameter frames |
+| `tests/integration/` | surrogate pipeline and project checkpoint → resume, end to end (no HFSS) |
+
+## The optimizer harness (`tests/optimizer_harness.py`)
+
+`build_params(name, problem, ...)` produces the exact `optimizerParams`
+DataFrame the GUI hands the integrator: one row, list-valued cells for
+bounds/targets/weights, `sm_*` section when a surrogate is requested. The
+per-optimizer defaults in `PANEL_DEFAULTS` / `SURROGATE_MODEL_DEFAULTS` mirror
+the `__init__` defaults of the wx panels — **if you add or rename a panel
+field, update them here**; `test_catalogue_matches_panel_defaults` and the
+unpack tests will point at the controller that stopped working.
+
+`make_controller(name, params, func)` = `integrator.setOptimizer(name)` +
+`unpackOptimizerParameters(params, func)`, i.e. what `firstRun()` does, with an
+analytic objective (`himmelblau`, `sphere_2out`, `one_dim`) in place of a
+simulation.
+
+## What the contract asserts, per optimizer
+
+1. integrator resolves the name; controller exposes the uniform surface
+   (`step`, `callObjective`, `checkOptimizerComplete`, `get_*`,
+   `get_export_configuration`, `set_import_configuration`, `fit_model`, ...)
+2. unpacks a GUI-shaped frame, a frame whose scalar cells are wrapped
+   (`[x]` / `np.array([x])`, the saved-project shape), and a frame that went
+   through the `.ancat` JSON codec
+3. runs with **no logged errors** (most optimizer failures are logged and
+   swallowed, so `ErrorRecorder` is the real assertion)
+4. seeded convergence on Himmelblau / 1-D / 2-output stays inside loose bounds
+   (regression net, not a benchmark — see the note in the test)
+5. state export → JSON → import into a fresh controller preserves best
+   solution/outputs and the controller keeps stepping
+
+`test_surrogate_matrix.py` runs the three faces of base × model × internal
+optimizer and asserts the surrogate is really fit and used (not silently
+disabled by a swallowed exception), with position/fitness row counts matching.
+
+## Known gaps recorded as `xfail(strict=True)`
+
+| Optimizer | Gap |
+|---|---|
+| BAYESIAN, GRID_SWEEP, RANDOM_SWEEP | vendored `export_configuration()` is a stub returning `{}` → no checkpoint/resume |
+| MULTIGLODS | `export_configuration()` returns live objects (`ctl` holds `obj_func`/parent) → not JSON-safe; Save skips the checkpoint with a warning |
+| MULTIGLODS, GRID_SWEEP, RANDOM_SWEEP | vendored classes have no surrogate hook (`minimize_surrogate_model`); `use_surrogate_bool=True` is a graceful no-op |
+
+When an upstream repo closes one of these, the strict xfail fails and the
+marker gets removed — that is the intended signal.
+
+## Observations the tests surfaced but do not enforce
+
+* `PSO_PYTHON` with the panel default `time_modulus = 3` stalls on ~1 in 4
+  seeds (best ≈ 3 on Himmelblau after 3000 iterations); `0.65` converges on
+  nearly all. Worth revisiting the panel default.
+* Chicken swarm variants with panel defaults frequently stall at f ≈ 8 on
+  Himmelblau; cat swarm variants need > 6000 step calls to finish.
+* MULTIGLODS handles the 2-output problem poorly (norm ≈ 9) — plumbing is
+  what the test checks.
