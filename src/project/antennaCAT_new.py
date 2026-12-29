@@ -21,10 +21,9 @@ class NewAntennaCATProject():
         # split path into name and dir
         resultsDir, projDir, catFile = self.splitPathIntoParts(filepath)
         # make main project directory
-        os.makedirs(resultsDir)
-        #create an empty antennaCAT project file in newDir
-        with open(filepath, 'w') as fp:
-            pass
+        os.makedirs(resultsDir, exist_ok=True)
+        # NOTE: the project file itself is written by AntennaCATProject.createNewProject
+        # (via SaveAntennaCATProject) so it is a real .ancat, not a 0-byte placeholder
         # make subdirectories used by project in newDir
         self.checkProjectDirsExist(resultsDir)
         #set the project paths - everything else is optional
@@ -49,4 +48,4 @@ class NewAntennaCATProject():
             checkDir = os.path.join(newDir, dl)
             isdir = os.path.isdir(checkDir)
             if isdir == False: # directory doesn't exist. create it                
-                os.makedirs(checkDir)
+                os.makedirs(checkDir, exist_ok=True)

@@ -3,77 +3,105 @@
 #   './src/project/antennaCAT_open.py'
 #   Class for opening antennaCAT project
 #
+#   Format sniffing + decoding lives in project/ancat_format.py. This class
+#   validates FIRST and only then applies the loaded state to DC/PC/SO, so a
+#   corrupt file can never half-overwrite the live project. Legacy pickle
+#   projects are converted in memory and flagged (self.loaded.legacy) so the
+#   GUI can prompt the user to save/upgrade.
+#
 #   Author: Lauren Linkous (LINKOUSLC@vcu.edu)
-#   Last update: July 28, 2025
+#   Last update: November 6, 2026
 ##--------------------------------------------------------------------\
 
 import os
-import pandas as pd
 import copy
+import logging
 
 import project.config.antennaCAT_config as c
+from project import ancat_format
+from project import machine_local
+
+logger = logging.getLogger(__name__)
 
 class OpenAntennaCATProject():
     def __init__(self, DC, PC, SO):
         self.DC = DC
         self.PC = PC
-        self.SO = SO # this might need to be removed. 
-                    # there's too many mem object passes. 
-                    # might be better to reconstruct
+        self.SO = SO
+        self.loaded = None       # ancat_format.LoadedProject after a successful open
+        self.lastError = None    # user-readable message when open fails
 
     def openProjectFile(self, filepath):
-        validProject = False
-        newDir = None
-        projDir = None
-        catFile = None
-        if os.path.exists(filepath) == True:
-            validProject = True
-            # split path into name and dir
-            newDir, projDir, catFile = self.splitPathIntoParts(filepath)
+        self.lastError = None
+        if not os.path.exists(filepath):
+            self.lastError = f"project file not found: {filepath}"
+            logger.error(self.lastError)
+            return False
 
-        if validProject == False:
-            # print("failed to open project")
-            return
+        # 1) read + validate without touching DC/PC
+        try:
+            loaded = ancat_format.load_any(filepath)
+        except ancat_format.AncatFormatError as e:
+            self.lastError = str(e)
+            logger.error(self.lastError)
+            return False
+        for issue in loaded.issues:
+            (logger.warning if issue.severity == "warning" else logger.error)(str(issue))
 
-        # set save paths - 
-        self.PC.setProjectDirectory(projDir)
-        self.PC.setResultsDirectory(newDir) #full path
-        self.PC.setProjectName(catFile)
-        self.PC.setFullPath(filepath) # this is everything. mostly used for backup if something is weird
+        # 2) apply. Location fields in PC_import already point at the file's
+        #    current location (portable projects), so set paths from them.
+        noErrorDC = self.DC.import_DC(copy.deepcopy(loaded.DC_import))
+        noErrorPC = self.PC.import_PC(copy.deepcopy(self.fillMissingPCKeys(loaded.PC_import)))
+        if not (noErrorDC and noErrorPC):
+            self.lastError = "project file loaded but some sections could not be applied (see log)"
+            logger.error(self.lastError)
 
+        # 3) machine-local EM software settings for this software family
+        try:
+            found = machine_local.apply_to_PC(self.PC)
+            if not found:
+                logger.warning("no machine-local EM software settings stored for "
+                               f"{self.PC.getSimulationSoftware()!r}; set them in Settings")
+        except Exception as e:
+            logger.warning(f"machine-local settings not applied: {e}")
 
-        self.openFileAndSetProjectValues(filepath)
+        # 4) SO is rebuilt from PC (it holds live integrator objects, which
+        #    are not project state)
+        try:
+            if self.PC.getSimulationSoftware():
+                self.SO.openFileSetupSI()
+        except Exception as e:
+            logger.error(f"simulation integrator setup failed after open: {e}")
 
-
-    def splitPathIntoParts(self, filepath):
-        pathArr = os.path.split(filepath) #head, tail. Makes sure no file selected by accident
-        projDir = pathArr[0]
-        catFile = pathArr[1]
-        resultsDir = pathArr[1].split('.')[0]
-        newDir = os.path.join(projDir, resultsDir)
-        return newDir, projDir, catFile
-
-    def openFileAndSetProjectValues(self, filepath):
-        #TODO: needs detailed error checks for logging
-        # Also, figure out the SO set up bc that's not df based
-
-        # read in the file
-        PC_import = pd.read_pickle(filepath) 
-
-        # set main shared objects
-        self.DC.import_DC(copy.deepcopy(PC_import['df_DC'][0]))
-        self.PC.import_PC(copy.deepcopy(PC_import['df_PC'][0]))
-        self.SO.import_SO(copy.deepcopy(PC_import['df_SO'][0]))
-
-        # SO is set up from vals from DC and PC
-        #self.SO.setupSI(softwareSelection, softwarePath, numLicenses)
-        self.SO.openFileSetupSI()
-
-
+        self.loaded = loaded
         # after these are imported, higher up in the project structure
         # it has to go down the list of major pages and set everything.
         # That does not happen HERE
+        return noErrorDC and noErrorPC
 
 
+    def fillMissingPCKeys(self, PC_import):
+        """import_PC is all-or-nothing (one try/except around every key), so a
+        portable file -- which deliberately omits machine-local keys -- must be
+        topped up with PC's CURRENT values before import."""
+        current = self.PC.export_PC()
+        merged = dict(PC_import)
+        for k, v in current.items():
+            merged.setdefault(k, v)
+        return merged
 
 
+    def getOptimizerCheckpoint(self):
+        """export_swarm()-style dict from the opened file, or None."""
+        return None if self.loaded is None else self.loaded.checkpoint
+
+    def getRunStatus(self):
+        if self.loaded is None:
+            return "not_started"
+        return (self.loaded.manifest.get("optimizer") or {}).get("run_status", "not_started")
+
+    def isLegacyProject(self):
+        return bool(self.loaded is not None and self.loaded.legacy)
+
+    def splitPathIntoParts(self, filepath):
+        return ancat_format.split_project_path(filepath)
