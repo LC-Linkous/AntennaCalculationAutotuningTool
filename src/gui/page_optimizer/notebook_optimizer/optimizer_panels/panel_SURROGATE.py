@@ -28,31 +28,12 @@ from gui.page_optimizer.notebook_optimizer.optimizer_panels.surrogate_settings_p
 
 # OPTIMIZERS 
     # there's options for both BASE and INTERNAL optimizer in the dropdown creation
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_pso_python import PSO_Python_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_pso_basic import PSO_Basic_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_cat_swarm import Cat_Swarm_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_sand_cat import Sand_Cat_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_chicken_swarm import Chicken_Swarm_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_chicken_swarm_2015 import Chicken_Swarm_2015_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.quantum_settings_panels.panel_cat_quantum import Cat_Quantum_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.quantum_settings_panels.panel_chicken_quantum import Chicken_Quantum_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.quantum_settings_panels.panel_pso_quantum import PSO_Quantum_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.glods_settings_panels.panel_multiglods import MultiGLODS_Panel
 # INSERT BAyesiaN
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.sweep_settings_panels.panel_sweep_grid import Grid_Sweep_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.sweep_settings_panels.panel_sweep_random import Random_Sweep_Panel
 
 
 # SURROGATE MODEL APPROXIMATORS
     # these are used to create a surrogate model for the INTERNAL optimizer to solve
     # Bayesian optimization already uses these, so there's some framework that already exists
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_decision_tree_regression import DecisionTreeRegression_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_gaussian_process import GaussianProcess_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_knn_regression import KNNRegression_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_kriging_regression import Kriging_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_polynomial_chaos_expansion import PolynomialChaos_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_polynomial_regression import PolynomialRegression_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_rbf_network import RBFNetwork_Panel
 
 
 #directories

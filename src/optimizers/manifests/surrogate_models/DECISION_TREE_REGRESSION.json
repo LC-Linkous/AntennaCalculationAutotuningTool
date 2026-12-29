@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "name": "DECISION_TREE_REGRESSION",
+  "display_name": "Decision_Tree_Regression",
+  "family": "surrogate_model",
+  "legacy_id": 6,
+  "min_init_samples": 1,
+  "parameters": [
+    {
+      "key": "dtr_max_depth",
+      "label": "Max Depth",
+      "type": "int",
+      "default": 5,
+      "min": 1
+    }
+  ]
+}

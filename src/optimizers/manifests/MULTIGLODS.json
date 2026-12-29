@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "name": "MULTIGLODS",
+  "display_name": "MultiGLODS",
+  "family": "glods",
+  "supports_surrogate": true,
+  "can_be_internal": true,
+  "parameters": [
+    {
+      "key": "beta",
+      "label": "Beta",
+      "type": "float",
+      "default": 0.9
+    },
+    {
+      "key": "gamma",
+      "label": "Gamma",
+      "type": "float",
+      "default": 1.1
+    },
+    {
+      "key": "rad_tolerance",
+      "label": "Radii Tolerance",
+      "type": "float",
+      "default": 0.0001,
+      "min": 0
+    },
+    {
+      "key": "search_frequency",
+      "label": "Search Frequency",
+      "type": "int",
+      "default": 2,
+      "min": 1
+    },
+    {
+      "key": "tolerance",
+      "label": "Tolerance",
+      "type": "float",
+      "default": 1e-06,
+      "min": 0,
+      "help": "Convergence tolerance on the objective distance."
+    },
+    {
+      "key": "max_iterations",
+      "label": "Max Iterations",
+      "type": "int",
+      "default": 3000,
+      "min": 1,
+      "help": "Stop after this many optimizer iterations."
+    }
+  ]
+}

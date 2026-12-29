@@ -114,7 +114,12 @@ class SimulationPage(wx.Panel):
             msg = "ERROR: unable to write design and sim script out to file at " + str(pth)
             self.updateSummaryText(msg)
         #run simulation using file last written out
-        self.SO.runWithScript(pth) #sim script running here is a "build and run" so HFSS doesn't have to close
+        # off the UI thread: launching ANSYS blocks ~10 s inside SimulatorProcess
+        from helper_func.worker import run_in_background
+        run_in_background(self.SO.runWithScript, pth,
+                          on_done=lambda ok: self.updateSummaryText(
+                              "simulation launched" if ok else "simulation NOT launched (see log)"))
+        #sim script running here is a "build and run" so HFSS doesn't have to close
                 
     def btnGenerateClicked(self, evt=None):
         if (self.PC.getSimulationSoftware() == None):

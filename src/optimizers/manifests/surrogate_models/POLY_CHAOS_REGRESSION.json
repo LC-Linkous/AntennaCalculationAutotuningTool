@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "name": "POLY_CHAOS_REGRESSION",
+  "display_name": "Polynomial_Chaos_Expansion",
+  "family": "surrogate_model",
+  "legacy_id": 4,
+  "min_init_samples": 1,
+  "parameters": [
+    {
+      "key": "pc_degree",
+      "label": "Polynomial Degree",
+      "type": "int",
+      "default": 5,
+      "min": 1
+    }
+  ]
+}

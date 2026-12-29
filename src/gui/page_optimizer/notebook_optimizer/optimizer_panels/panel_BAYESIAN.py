@@ -16,16 +16,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 import project.config.antennaCAT_config as c
+from optimizers import manifests as mf
+from gui.page_optimizer.notebook_optimizer.optimizer_panels.manifest_panels import ManifestSettingsNotebook, apply_loaded_params
 from gui.page_optimizer.notebook_optimizer.optimizer_panels.panel_parameterSummary import ParameterSummaryPanel
 from gui.page_optimizer.notebook_optimizer.optimizer_panels.panel_optimizationMetric import OptimizationMetricPanel
 
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_decision_tree_regression import DecisionTreeRegression_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_gaussian_process import GaussianProcess_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_knn_regression import KNNRegression_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_kriging_regression import Kriging_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_polynomial_chaos_expansion import PolynomialChaos_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_polynomial_regression import PolynomialRegression_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.bayesian_settings_panels.panel_rbf_network import RBFNetwork_Panel
 
 #directories
 
@@ -34,6 +29,7 @@ INPUT_BOX_WIDTH = 100
 MAIN_BACKGROUND_COLOR = c.MAIN_BACKGROUND_COLOR
 
 SURROGATE_LIST = c.SURROGATE_LIST
+SURROGATE_MODEL_NAMES = [mf.name_for_display(t, 'surrogate_model') for t in c.SURROGATE_LIST]
 BOUNDARY_LIST = c.BOUNDARY_LIST
 OPT_BAYESIAN = c.OPT_BAYESIAN
 SM_RADIAL_BASIS_FUNC = c.SM_RADIAL_BASIS_FUNC # this is unstable, so it's been temp removed from menu
@@ -77,10 +73,11 @@ class BAYESIANPage(wx.Panel):
         # widgets
         self.paramSummary = ParameterSummaryPanel(self)
         self.optimizerMetrics = OptimizationMetricPanel(self)
-        self.notebook_settings = SettingsNotebook(self)
+        # surrogate-model panels generated from src/optimizers/manifests/surrogate_models/*.json
+        self.notebook_settings = ManifestSettingsNotebook(self, SURROGATE_MODEL_NAMES, status_cb=self.updateStatusText, surrogate_models=True)
 
         boxSelect = wx.StaticBox(self, label='Select a Surrogate Model Kernel:', size=(300, -1))
-        surrogateTypes = SURROGATE_LIST
+        surrogateTypes = [mf.display_name(n) for n in SURROGATE_MODEL_NAMES]
         self.surrogateDropDown = wx.ComboBox(boxSelect, choices=surrogateTypes, id=1,style=wx.CB_READONLY, size=(280, -1))
         self.surrogateDropDown.SetValue(surrogateTypes[0])
         self.surrogateDropDown.Bind(wx.EVT_COMBOBOX, self.optimizerDesignSelectionChange)
@@ -168,9 +165,10 @@ class BAYESIANPage(wx.Panel):
         self.parent.btnExportClicked()
         
     def optimizerDesignSelectionChange(self, evt):
+            # the dropdown picks the surrogate MODEL; the optimizer is always BAYESIAN
             boxText = evt.GetEventObject().GetValue()
-            self.optimizerName = self.notebook_settings.set_optimizer_tuning_panel(boxText)
-            
+            self.modelApproximatorName = self.notebook_settings.set_optimizer_tuning_panel(boxText)
+            self.optimizerName = OPT_BAYESIAN
             self.Layout() 
     
     def boundarySelection(self, evt):       
@@ -314,151 +312,8 @@ class BAYESIANPage(wx.Panel):
                                                   pName, lbArr, ubArr)
         
     def applyLoadedProjectSettings(self, PC):
-        pass
-
-    
-
-
-
-#############################################################
-#  sub-pages. move these to another file when there's time
-# 
-# ###########################################################   
-class TuningPage(wx.Panel):
-    def __init__(self, parent):
-        wx.Panel.__init__(self, parent=parent)
-        self.parent = parent
-
-
-        # all panel options
-        self.RBF_panel = RBFNetwork_Panel(self) # default show
-        self.GP_panel = GaussianProcess_Panel(self)
-        self.kriging_panel = Kriging_Panel(self)
-        self.PR_panel = PolynomialRegression_Panel(self)
-        self.PChaos_panel = PolynomialChaos_Panel(self)
-        self.KNN_panel = KNNRegression_Panel(self)
-        self.DTR_panel = DecisionTreeRegression_Panel(self)
-
-        pageSizer = wx.BoxSizer(wx.VERTICAL)
-        pageSizer.Add(self.RBF_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.GP_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.kriging_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.PR_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.PChaos_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.KNN_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.DTR_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        self.SetSizer(pageSizer)
-
-        
-        self.kriging_panel.Hide()
-        self.PR_panel.Hide()
-        self.PChaos_panel.Hide()
-        self.KNN_panel.Hide()
-        self.DTR_panel.Hide()
-        self.RBF_panel.Hide()  
-        self.GP_panel.Show()#default show
-
-
-    def set_optimizer_tuning_panel(self, txt):
-
-        #uses self.modelApproximatorName to change panels.
-        # this distinction is important because versions that use surrogate models
-        # in other optimizers will operate more similar to this in the 2025.0 update
-
-        optimizerName = OPT_BAYESIAN
-        if txt == 'Radial_Basis_Function':
-            self.hideEverythingAndShowSinglePanel(self.RBF_panel)
-            modelApproximatorName = SM_RADIAL_BASIS_FUNC
-        elif txt == 'Gaussian_Process':
-            self.hideEverythingAndShowSinglePanel(self.GP_panel)
-            modelApproximatorName = SM_GAUSSIAN_PROCESS
-        elif txt == 'Kriging':
-            self.hideEverythingAndShowSinglePanel(self.kriging_panel)
-            modelApproximatorName = SM_KRIGING
-        elif txt == 'Polynomial_Regression':
-            self.hideEverythingAndShowSinglePanel(self.PR_panel)
-            modelApproximatorName = SM_POLY_REGRESSION
-        elif txt == 'Polynomial_Chaos_Expansion':
-            self.hideEverythingAndShowSinglePanel(self.PChaos_panel)
-            modelApproximatorName = SM_POLY_CHAOS_REGRESSION
-        elif txt == 'K_Nearest_Neighbors':
-            self.hideEverythingAndShowSinglePanel(self.KNN_panel)
-            modelApproximatorName = SM_KNN
-        elif txt == 'Decision_Tree_Regression':
-            self.hideEverythingAndShowSinglePanel(self.DTR_panel)
-            modelApproximatorName = SM_DECISION_TREE_REGRESSION
-        else:
-            logger.error("ERROR in panel_bayesian.py unknown model approximator selected")
-            optimizerName = OPT_BAYESIAN
-            modelApproximatorName = None
-
-        return optimizerName, modelApproximatorName
-
-
-    def getOptimizerInputs(self, modelApproximatorName):
-        noError = False
-        df = None
-
-        # call the optimizer inputs from the child class
-        # this uses the surrogate names to make the formatting easier across optimizers
-        
-        if modelApproximatorName == SM_RADIAL_BASIS_FUNC:
-            df, noError = self.RBF_panel.getOptimizerInputs()
-        elif modelApproximatorName == SM_GAUSSIAN_PROCESS:
-            df, noError = self.GP_panel.getOptimizerInputs()
-        elif modelApproximatorName == SM_KRIGING:
-            df, noError = self.kriging_panel.getOptimizerInputs()
-        elif modelApproximatorName == SM_POLY_REGRESSION:
-            df, noError = self.PR_panel.getOptimizerInputs()
-        elif modelApproximatorName == SM_POLY_CHAOS_REGRESSION:
-            df, noError = self.PChaos_panel.getOptimizerInputs()
-        elif modelApproximatorName == SM_KNN:
-            df, noError = self.KNN_panel.getOptimizerInputs()
-        elif modelApproximatorName == SM_DECISION_TREE_REGRESSION:
-            df, noError = self.DTR_panel.getOptimizerInputs()
-        else:
-            logger.error("SURROGATE MODEL APPROXIMATOR NAME")
-            logger.error(modelApproximatorName)
-            logger.error("ERROR: name not recognized in panel_BAYESIAN. Select an option from the dropdown menu to continue!")
-
-
-        if noError == False:
-            logger.error("ERROR: error in optimizer input values. check inputs.")    
-
-
-        return df, noError
-
-
-    def hideEverythingAndShowSinglePanel(self, showPanel):
-        # hide everything
-        self.RBF_panel.Hide()
-        self.GP_panel.Hide()
-        self.kriging_panel.Hide()
-        self.PR_panel.Hide()
-        self.PChaos_panel.Hide()
-        self.KNN_panel.Hide()
-        self.DTR_panel.Hide()
-        #show the selected panel
-        showPanel.Show()
-
-        self.Layout()
-
-class SettingsNotebook(wx.Notebook):
-    def __init__(self, parent):
-        wx.Notebook.__init__(self, parent=parent, size=(410, -1))
-        self.parent = parent #parent used for sizer layouts in level above
-
-        self.page_tuning = TuningPage(self)
-        self.AddPage(self.page_tuning, "Optimizer Parameters")
-        
-
-    def set_optimizer_tuning_panel(self, boxText):
-        optimizerName = self.page_tuning.set_optimizer_tuning_panel(boxText)
-        return optimizerName
-
-
-    def getOptimizerInputs(self, optimizerName):
-        df, noError = self.page_tuning.getOptimizerInputs(optimizerName)
-        return df, noError
-        
-
+        # the dropdown holds the surrogate MODEL; the optimizer stays BAYESIAN
+        name = apply_loaded_params(self, self.DC, name_attr="modelApproximatorName",
+                                   dropdown_attr="surrogateDropDown", sm_mode=True)
+        self.optimizerName = OPT_BAYESIAN
+        return name

@@ -248,3 +248,4 @@ src/optimizers/GLODS/multi_glods_python/himmelblau/__pycache__/func_F.cpython-39
 .tmp/.
 .config/
 
+artifacts/

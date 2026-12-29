@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "name": "PSO_QUANTUM",
+  "display_name": "quantum_PSO",
+  "family": "quantum",
+  "supports_surrogate": true,
+  "can_be_internal": true,
+  "parameters": [
+    {
+      "key": "num_particles",
+      "label": "No. of Particles",
+      "type": "int",
+      "default": 10,
+      "min": 1
+    },
+    {
+      "key": "weights",
+      "label": "Weights",
+      "type": "float_list",
+      "default": [
+        0.7,
+        1.5,
+        0.5
+      ],
+      "item_labels": [
+        "Curr Vel Weight",
+        "Local Min Weight",
+        "Global Min Weight"
+      ],
+      "help": "Velocity update weights: current velocity, local best, global best."
+    },
+    {
+      "key": "beta",
+      "label": "Beta Value",
+      "type": "float",
+      "default": 0.5,
+      "help": "Quantum contraction-expansion coefficient."
+    },
+    {
+      "key": "tolerance",
+      "label": "Tolerance",
+      "type": "float",
+      "default": 1e-05,
+      "min": 0,
+      "help": "Convergence tolerance on the objective distance."
+    },
+    {
+      "key": "max_iterations",
+      "label": "Max Iterations",
+      "type": "int",
+      "default": 10000,
+      "min": 1,
+      "help": "Stop after this many optimizer iterations."
+    }
+  ]
+}

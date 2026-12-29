@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "name": "CAT_SWARM",
+  "display_name": "cat_swarm",
+  "family": "swarm",
+  "supports_surrogate": true,
+  "can_be_internal": true,
+  "parameters": [
+    {
+      "key": "num_particles",
+      "label": "No. of Particles",
+      "type": "int",
+      "default": 5,
+      "min": 1
+    },
+    {
+      "key": "weights",
+      "label": "Tracing Weight",
+      "type": "float",
+      "default": 2.0
+    },
+    {
+      "key": "velocity_limit",
+      "label": "Initial Velocity Limit",
+      "type": "float",
+      "default": 1.5,
+      "min": 0
+    },
+    {
+      "key": "mixture_ratio",
+      "label": "Mixture Ratio (MR)",
+      "type": "float",
+      "default": 0.02,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "key": "seeking_pool",
+      "label": "Seeking Memory Pool",
+      "type": "int",
+      "default": 5,
+      "min": 1
+    },
+    {
+      "key": "seeking_range",
+      "label": "Seeking Range",
+      "type": "float",
+      "default": 0.45,
+      "min": 0
+    },
+    {
+      "key": "mutation_dim",
+      "label": "Mutation Dim",
+      "type": "int",
+      "default": 2,
+      "min": 1,
+      "help": "Number of dimensions mutated in seeking mode; clamped to the problem dimension."
+    },
+    {
+      "key": "self_position",
+      "label": "Self Position",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "tolerance",
+      "label": "Tolerance",
+      "type": "float",
+      "default": 1e-05,
+      "min": 0,
+      "help": "Convergence tolerance on the objective distance."
+    },
+    {
+      "key": "max_iterations",
+      "label": "Max Iterations",
+      "type": "int",
+      "default": 10000,
+      "min": 1,
+      "help": "Stop after this many optimizer iterations."
+    }
+  ]
+}

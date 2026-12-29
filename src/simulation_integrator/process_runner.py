@@ -30,6 +30,7 @@ import time
 from queue import Queue
 
 from helper_func import ui_hooks
+from helper_func import worker as _worker
 
 logger = logging.getLogger(__name__)
 
@@ -130,10 +131,14 @@ class BatchRunner:
     """Feed a queue of script files to a SimulatorProcess one at a time,
     polling through ui_hooks.schedule (wx.CallLater in the GUI)."""
 
-    def __init__(self, process, build_cmds, poll_ms=5000):
+    def __init__(self, process, build_cmds, poll_ms=5000, scheduler=None):
         self.process = process
         self.build_cmds = build_cmds      # callable(script_path) -> cmds list
         self.poll_ms = poll_ms
+        # polling + launching happen on the shared 'simulation' worker (the
+        # launch sleeps 10 s for ANSYS); pass scheduler=ui_hooks.schedule or a
+        # test pump to override
+        self.scheduler = scheduler
         self.queue = Queue()
         self.done = True
         self.started = []
@@ -144,7 +149,13 @@ class BatchRunner:
         for f in files:
             self.queue.put(f)
         self.done = False
-        self._tick()
+        self._schedule(0, self._tick)
+
+    def _schedule(self, ms, fn):
+        if self.scheduler is not None:
+            self.scheduler(ms, fn)
+        else:
+            _worker.get_shared_worker("simulation").schedule(ms, fn)
 
     def _tick(self):
         if self.process.status() == NO_PROCESS and not self.queue.empty():
@@ -155,4 +166,4 @@ class BatchRunner:
             self.done = True
             logger.info("batch complete")
             return
-        ui_hooks.schedule(self.poll_ms, self._tick)
+        self._schedule(self.poll_ms, self._tick)

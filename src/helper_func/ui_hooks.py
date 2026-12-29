@@ -14,6 +14,8 @@
 #     ask_yes_no(text, title) -> True | False | None   (None = no UI / cancelled)
 #     ask_open_file(title, wildcard) -> path | None
 #     ask_save_file(title, wildcard, default_name) -> path | None
+#     call_on_ui(fn, *args, **kw)       run fn on the UI thread (wx.CallAfter);
+#                                       default: call immediately
 #
 #   Defaults: message -> logging; questions -> None; schedule -> a
 #   threading.Timer (so a loop still advances headless; GUI replaces it).
@@ -56,7 +58,12 @@ def _default_ask_save_file(title="Save", wildcard="*.*", default_name=""):
     return None
 
 
+def _default_call_on_ui(fn, *args, **kwargs):
+    return fn(*args, **kwargs)
+
+
 schedule = _default_schedule
+call_on_ui = _default_call_on_ui
 message = _default_message
 ask_yes_no = _default_ask_yes_no
 ask_open_file = _default_ask_open_file
@@ -67,10 +74,10 @@ def install(**impls):
     """Replace any of the hooks: install(schedule=..., message=..., ...)."""
     g = globals()
     for name, fn in impls.items():
-        if name not in ("schedule", "message", "ask_yes_no", "ask_open_file", "ask_save_file"):
+        if name not in ("schedule", "call_on_ui", "message", "ask_yes_no", "ask_open_file", "ask_save_file"):
             raise KeyError(f"unknown ui hook {name!r}")
         g[name] = fn if fn is not None else g["_default_" + name]
 
 
 def reset():
-    install(schedule=None, message=None, ask_yes_no=None, ask_open_file=None, ask_save_file=None)
+    install(schedule=None, call_on_ui=None, message=None, ask_yes_no=None, ask_open_file=None, ask_save_file=None)

@@ -15,6 +15,7 @@
 ##--------------------------------------------------------------------\
 
 import os
+import time
 
 import numpy as np
 import pandas as pd
@@ -340,3 +341,54 @@ def test_renamed_project_keeps_results_dir(tmp_path, local_cfg, monkeypatch, rep
     assert acp.openExistingProject(renamed)
     assert PC2.getResultsDirectory() == results          # still "patch/", not "patch_v2/"
     assert PC2.getProjectName() == "patch_v2.ancat"
+
+
+# ---------------------------------------------------------------------------
+# threaded: the real SerialWorker drives loop(); the caller thread stays free
+# ---------------------------------------------------------------------------
+
+def test_optimizer_loop_runs_on_worker_thread(tmp_path, local_cfg, monkeypatch, repo_root_cwd, seeded_optimizers):
+    import threading
+    from helper_func.worker import SerialWorker
+    DC, PC, SO, path = _new_project(tmp_path, local_cfg, monkeypatch)
+    _design(DC)
+    integ = OptimizerIntegrator(FakeGuiParent(), DC, PC, SO)       # NO HeadlessDriver: default scheduling
+    private = SerialWorker("e2e-sim")                              # isolate from the shared worker
+    integ.schedule = lambda ms, fn: private.schedule(ms, fn)
+    integ.setControllableParams(_controllable_params())
+    params = _optimizer_params(c.OPT_PSO_BASIC, max_iterations=200, tolerance=0.5)
+    DC.setOptimizerParameters(params); PC.setOptimizerSelection(c.OPT_PSO_BASIC)
+    integ.setOptimizerParams(params); integ.setDataCollectionBools(True, False, False)
+    integ.selectOptimizer(c.OPT_PSO_BASIC); integ.enableRun()
+
+    status_threads = set()
+    orig = integ.parent.updateStatusText
+    integ.parent.updateStatusText = lambda t: (status_threads.add(threading.current_thread().name), orig(t))
+
+    t0 = time.monotonic()
+    integ.run()                                   # returns immediately: first loop() is posted
+    assert time.monotonic() - t0 < 0.5
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not (integ.stopBool and private.pending() == 0):
+        time.sleep(0.02)
+    assert private.drain(5)
+    assert integ.stopBool and integ.OO.checkOptimizerComplete()
+    assert SO.run_count > 5
+    assert "antennacat-e2e-sim" in status_threads          # loop ran on the worker
+    assert status_threads <= {"antennacat-e2e-sim", threading.current_thread().name}
+    assert _s11_at_target(SO, integ) <= -20.0
+
+    # pause from the "UI" thread while a run is in flight, then resume
+    integ.resetVariables(); integ.enableRun(); integ.firstRunBool = True
+    integ.run()
+    time.sleep(0.05)
+    integ.pause()
+    assert private.drain(10)
+    assert integ.pauseBool and not integ.stopBool
+    n_before = SO.run_count
+    integ.run()                                   # resumes
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not integ.stopBool:
+        time.sleep(0.02)
+    assert SO.run_count > n_before
+    private.shutdown(wait=True)

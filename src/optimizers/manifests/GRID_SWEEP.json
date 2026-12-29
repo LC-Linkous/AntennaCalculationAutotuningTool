@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "name": "GRID_SWEEP",
+  "display_name": "grid_sweep",
+  "family": "sweep",
+  "supports_surrogate": true,
+  "can_be_internal": true,
+  "parameters": [
+    {
+      "key": "num_particles",
+      "label": "No. of Particles",
+      "type": "int",
+      "default": 2,
+      "min": 1
+    },
+    {
+      "key": "min_res",
+      "label": "Min Resolution",
+      "type": "float",
+      "default": 0.1,
+      "min": 0
+    },
+    {
+      "key": "max_res",
+      "label": "Max Resolution",
+      "type": "float",
+      "default": 1.1,
+      "min": 0
+    },
+    {
+      "key": "search_selection",
+      "type": "int",
+      "default": 1,
+      "hidden": true
+    },
+    {
+      "key": "tolerance",
+      "label": "Tolerance",
+      "type": "float",
+      "default": 1e-05,
+      "min": 0,
+      "help": "Convergence tolerance on the objective distance."
+    },
+    {
+      "key": "max_iterations",
+      "label": "Max Iterations",
+      "type": "int",
+      "default": 3000,
+      "min": 1,
+      "help": "Stop after this many optimizer iterations."
+    }
+  ]
+}

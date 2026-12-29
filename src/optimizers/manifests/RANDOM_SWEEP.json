@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "name": "RANDOM_SWEEP",
+  "display_name": "random_sweep",
+  "family": "sweep",
+  "supports_surrogate": true,
+  "can_be_internal": true,
+  "parameters": [
+    {
+      "key": "num_particles",
+      "label": "No. of Particles",
+      "type": "int",
+      "default": 2,
+      "min": 1
+    },
+    {
+      "key": "min_res",
+      "type": "float",
+      "default": 0.1,
+      "hidden": true
+    },
+    {
+      "key": "max_res",
+      "type": "float",
+      "default": 1.1,
+      "hidden": true
+    },
+    {
+      "key": "search_selection",
+      "type": "int",
+      "default": 2,
+      "hidden": true
+    },
+    {
+      "key": "tolerance",
+      "label": "Tolerance",
+      "type": "float",
+      "default": 1e-05,
+      "min": 0,
+      "help": "Convergence tolerance on the objective distance."
+    },
+    {
+      "key": "max_iterations",
+      "label": "Max Iterations",
+      "type": "int",
+      "default": 3000,
+      "min": 1,
+      "help": "Stop after this many optimizer iterations."
+    }
+  ]
+}

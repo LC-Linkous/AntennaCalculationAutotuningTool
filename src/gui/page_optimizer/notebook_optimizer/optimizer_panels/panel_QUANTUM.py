@@ -16,12 +16,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 import project.config.antennaCAT_config as c
+from optimizers import manifests as mf
+from gui.page_optimizer.notebook_optimizer.optimizer_panels.manifest_panels import ManifestSettingsNotebook, apply_loaded_params
 from gui.page_optimizer.notebook_optimizer.optimizer_panels.panel_parameterSummary import ParameterSummaryPanel
 from gui.page_optimizer.notebook_optimizer.optimizer_panels.panel_optimizationMetric import OptimizationMetricPanel
 
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.quantum_settings_panels.panel_cat_quantum import Cat_Quantum_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.quantum_settings_panels.panel_chicken_quantum import Chicken_Quantum_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.quantum_settings_panels.panel_pso_quantum import PSO_Quantum_Panel
 
 
 #directories
@@ -31,6 +30,7 @@ INPUT_BOX_WIDTH = 100
 MAIN_BACKGROUND_COLOR = c.MAIN_BACKGROUND_COLOR
 
 
+OPTIMIZER_NAMES = mf.ordered_names('quantum')   # dropdown order
 OPT_PSO_QUANTUM = c.OPT_PSO_QUANTUM
 OPT_CAT_QUANTUM = c.OPT_CAT_QUANTUM
 OPT_CHICKEN_QUANTUM = c.OPT_CHICKEN_QUANTUM
@@ -69,10 +69,11 @@ class QUANTUMPage(wx.Panel):
         # widgets
         self.paramSummary = ParameterSummaryPanel(self)
         self.optimizerMetrics = OptimizationMetricPanel(self)
-        self.notebook_settings = SettingsNotebook(self)
+        # optimizer panels generated from src/optimizers/manifests/*.json
+        self.notebook_settings = ManifestSettingsNotebook(self, OPTIMIZER_NAMES, status_cb=self.updateStatusText)
 
         boxSelect = wx.StaticBox(self, label='Select an Optimizer:', size=(300, -1))
-        optimizerTypes = ['quantum_PSO', 'quantum_cat_swarm', 'quantum_chicken_swarm']
+        optimizerTypes = [mf.display_name(n) for n in OPTIMIZER_NAMES]
         self.optimizerDropDown = wx.ComboBox(boxSelect, choices=optimizerTypes, id=1,style=wx.CB_READONLY, size=(280, -1))
         self.optimizerDropDown.SetValue(optimizerTypes[0])
         self.optimizerDropDown.Bind(wx.EVT_COMBOBOX, self.optimizerDesignSelectionChange)
@@ -304,110 +305,5 @@ class QUANTUMPage(wx.Panel):
                                                   pName, lbArr, ubArr)
         
     def applyLoadedProjectSettings(self, PC):
-        pass
-
-    
-
-
-
-#############################################################
-#  sub-pages. move these to another file when there's time
-# 
-# ###########################################################   
-class TuningPage(wx.Panel):
-    def __init__(self, parent):
-        wx.Panel.__init__(self, parent=parent)
-        self.parent = parent
-
-
-        # all panel options
-        self.pso_quantum_panel = PSO_Quantum_Panel(self) # default show
-        self.cat_quantum_panel = Cat_Quantum_Panel(self)
-        self.chicken_quantum_panel = Chicken_Quantum_Panel(self)
-
-        pageSizer = wx.BoxSizer(wx.VERTICAL)
-        pageSizer.Add(self.pso_quantum_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.cat_quantum_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.chicken_quantum_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        self.SetSizer(pageSizer)
-
-        self.chicken_quantum_panel.Hide()
-        self.cat_quantum_panel.Hide()
-        self.pso_quantum_panel.Show()
-
-
-    def set_optimizer_tuning_panel(self, txt):
-        if txt == "quantum_PSO":
-            self.hideEverythingAndShowSinglePanel(self.pso_quantum_panel)
-            optimizerName = OPT_PSO_QUANTUM
-        elif txt == 'quantum_cat_swarm':
-            self.hideEverythingAndShowSinglePanel(self.cat_quantum_panel)
-            optimizerName = OPT_CAT_QUANTUM
-        elif txt == 'quantum_chicken_swarm':
-            self.hideEverythingAndShowSinglePanel(self.chicken_quantum_panel)
-            optimizerName = OPT_CHICKEN_QUANTUM     
-        else:
-            logger.error("ERROR in panel_QUANTUM.py unknown optimizer selected")
-
-        return optimizerName
-    
-    def getOptimizerInputs(self, optimizerName):
-        noError = False
-        df = None
-
-
-        # call the optimizer inputs from the child class
-        if optimizerName == OPT_PSO_QUANTUM:
-            df, noError = self.pso_quantum_panel.getOptimizerInputs()
-        elif optimizerName == OPT_CAT_QUANTUM:
-            df, noError = self.cat_quantum_panel.getOptimizerInputs()
-        elif optimizerName == OPT_CHICKEN_QUANTUM:
-            df, noError = self.chicken_quantum_panel.getOptimizerInputs()
-        else:
-            logger.error("ERROR: optimizer name not recognized in panel_QUANTUM. Select an option from the dropdown menu to continue!")
-
-
-        if noError == False:
-            logger.error("ERROR: error in optimizer input values. check inputs.")    
-
-
-        return df, noError
-
-
-    def hideEverythingAndShowSinglePanel(self, showPanel):
-        # hide everything
-        self.chicken_quantum_panel.Hide()
-        self.cat_quantum_panel.Hide()
-        self.pso_quantum_panel.Hide()
-        #show the selected panel
-        showPanel.Show()
-
-        self.Layout()
-
-
-class SettingsNotebook(wx.Notebook):
-    def __init__(self, parent):
-        wx.Notebook.__init__(self, parent=parent, size=(410, -1))
-        self.parent = parent #parent used for sizer layouts in level above
-
-        self.page_tuning = TuningPage(self)
-        #self.page_surrogate = SurrogatePage(self)
-
-        self.AddPage(self.page_tuning, "Optimizer Parameters")
-        
-        #unhooked here, but the code also hasn't been ported over to this version
-        #self.AddPage(self.page_surrogate, "Surrogate Model")
-        #self.AddPage(self.page_surrogate, "Help Me Choose")
-
-    def set_optimizer_tuning_panel(self, boxText):
-        optimizerName = self.page_tuning.set_optimizer_tuning_panel(boxText)
-        return optimizerName
-
-    # def set_surrogate_params_panel(self, boxText):
-    #     self.page_surrogate.set_surrogate_params_panel(boxText)
-
-    def getOptimizerInputs(self, optimizerName):
-        df, noError = self.page_tuning.getOptimizerInputs(optimizerName)
-        return df, noError
-        
-
+        # restore dropdown, boundary and parameter fields from the saved project
+        return apply_loaded_params(self, self.DC)

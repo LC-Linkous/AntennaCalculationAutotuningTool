@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "name": "BAYESIAN",
+  "display_name": "Bayesian",
+  "family": "bayesian",
+  "supports_surrogate": false,
+  "can_be_internal": false,
+  "parameters": [
+    {
+      "key": "init_samples",
+      "label": "Initial Num. Samples",
+      "type": "int",
+      "default": 1,
+      "min": 1
+    },
+    {
+      "key": "xi",
+      "label": "Exploration Balance",
+      "type": "float",
+      "default": 0.01,
+      "min": 0
+    },
+    {
+      "key": "num_restarts",
+      "label": "Num. Restarts",
+      "type": "int",
+      "default": 20,
+      "min": 1
+    },
+    {
+      "key": "tolerance",
+      "label": "Tolerance",
+      "type": "float",
+      "default": 0.0001,
+      "min": 0,
+      "help": "Convergence tolerance on the objective distance."
+    },
+    {
+      "key": "max_iterations",
+      "label": "Max Iterations",
+      "type": "int",
+      "default": 3000,
+      "min": 1,
+      "help": "Stop after this many optimizer iterations."
+    }
+  ],
+  "uses_surrogate_model_panel": true
+}

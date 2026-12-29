@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "name": "CHICKEN_SWARM",
+  "display_name": "chicken_swarm",
+  "family": "swarm",
+  "supports_surrogate": true,
+  "can_be_internal": true,
+  "parameters": [
+    {
+      "key": "rooster_number",
+      "label": "No. of Roosters",
+      "type": "int",
+      "default": 2,
+      "min": 1
+    },
+    {
+      "key": "hen_number",
+      "label": "No. of Hens",
+      "type": "int",
+      "default": 3,
+      "min": 1
+    },
+    {
+      "key": "mother_number",
+      "label": "No. of Mothers",
+      "type": "int",
+      "default": 2,
+      "min": 0
+    },
+    {
+      "key": "chick_number",
+      "label": "No. of Chicks",
+      "type": "int",
+      "default": 5,
+      "min": 0
+    },
+    {
+      "key": "generation",
+      "label": "Generation Length",
+      "type": "int",
+      "default": 70,
+      "min": 1
+    },
+    {
+      "key": "tolerance",
+      "label": "Tolerance",
+      "type": "float",
+      "default": 1e-05,
+      "min": 0,
+      "help": "Convergence tolerance on the objective distance."
+    },
+    {
+      "key": "max_iterations",
+      "label": "Max Iterations",
+      "type": "int",
+      "default": 10000,
+      "min": 1,
+      "help": "Stop after this many optimizer iterations."
+    }
+  ]
+}

@@ -198,9 +198,18 @@ self.process = SimulatorProcess("ANSYS", startup_grace_s=10.0, recheck_wait_s=2.
 `tests/unit/test_sim_integrators_headless.py::test_ansys_keeps_its_startup_timings`
 fails if these numbers drift.
 
-**Known cost, unchanged:** all three sleeps run on the wx main thread, so the UI
-freezes for 10 s on every launch. That is the Phase 4 threading item; it is now
-a single parameter in a single place.
+**The sleeps are unchanged, but they no longer run on the wx main thread.**
+Everything that launches or polls a simulator runs on the shared
+`helper_func.worker.get_shared_worker("simulation")` thread (one job at a time):
+the optimizer loop (`OptimizerIntegrator.schedule` posts there), `BatchRunner`
+ticks, the simulation page's one-shot `runWithScript`, and `killSimulation`'s
+terminate. UI updates from that thread go through `ui_hooks.call_on_ui`
+(`wx.CallAfter`); questions (`ask_yes_no`, file dialogs) block the worker while
+the dialog runs on the main thread. Because the worker is serial, the
+SimulatorProcess is still only ever touched by one thread at a time, so no
+locking was added to it. If you ever see two "launching" lines within 10 s of
+each other in the log, something bypassed the worker (grep for direct
+`runWithScript` calls).
 
 ---
 

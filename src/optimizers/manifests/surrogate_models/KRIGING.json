@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "name": "KRIGING",
+  "display_name": "Kriging",
+  "family": "surrogate_model",
+  "legacy_id": 2,
+  "min_init_samples": 2,
+  "parameters": [
+    {
+      "key": "k_noise",
+      "label": "K Noise",
+      "type": "float",
+      "default": 1e-10,
+      "min": 0
+    },
+    {
+      "key": "k_length_scale",
+      "label": "K Length Scale",
+      "type": "float",
+      "default": 1.0,
+      "min": 0
+    }
+  ]
+}

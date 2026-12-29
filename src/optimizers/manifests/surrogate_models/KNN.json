@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "name": "KNN",
+  "display_name": "K_Nearest_Neighbors",
+  "family": "surrogate_model",
+  "legacy_id": 5,
+  "min_init_samples": 1,
+  "parameters": [
+    {
+      "key": "knn_n_neighbors",
+      "label": "Num. Neighbors",
+      "type": "int",
+      "default": 3,
+      "min": 1
+    },
+    {
+      "key": "knn_weights",
+      "label": "Weight Dist.",
+      "type": "enum",
+      "choices": [
+        "uniform",
+        "distance"
+      ],
+      "default": "uniform"
+    }
+  ]
+}

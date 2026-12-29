@@ -290,7 +290,7 @@ class CONTROLLER_SAND_CAT():
         # this can be streamlined in the next release after the surrogate modeling features are more developed
 
         NO_OF_PARTICLES = to_int(optimizerParams['sm_num_particles'])   # Number of particles in swarm
-        WEIGHTS = [list(map(float, optimizerParams['sm_weights'][0]))]  # Update vector weights
+        #WEIGHTS = [list(map(float, optimizerParams['sm_weights'][0]))]  # sand cat has no velocity weights; the panel never emitted sm_weights, so this raised KeyError when sand cat was chosen as the INTERNAL optimizer
         BOUNDARY = to_int(optimizerParams['sm_boundary'])               # int boundary 1 = random,      2 = reflecting
                                                                         #              3 = absorbing,   4 = invisible
 

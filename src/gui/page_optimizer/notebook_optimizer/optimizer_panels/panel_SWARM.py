@@ -16,15 +16,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 import project.config.antennaCAT_config as c
+from optimizers import manifests as mf
+from gui.page_optimizer.notebook_optimizer.optimizer_panels.manifest_panels import ManifestSettingsNotebook, apply_loaded_params
 from gui.page_optimizer.notebook_optimizer.optimizer_panels.panel_parameterSummary import ParameterSummaryPanel
 from gui.page_optimizer.notebook_optimizer.optimizer_panels.panel_optimizationMetric import OptimizationMetricPanel
 
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_pso_python import PSO_Python_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_pso_basic import PSO_Basic_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_cat_swarm import Cat_Swarm_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_sand_cat import Sand_Cat_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_chicken_swarm import Chicken_Swarm_Panel
-from gui.page_optimizer.notebook_optimizer.optimizer_panels.swarm_settings_panels.panel_chicken_swarm_2015 import Chicken_Swarm_2015_Panel
 
 
 #directories
@@ -34,6 +30,7 @@ INPUT_BOX_WIDTH = 100
 MAIN_BACKGROUND_COLOR = c.MAIN_BACKGROUND_COLOR
 
 
+OPTIMIZER_NAMES = mf.ordered_names('swarm')   # dropdown order
 OPT_PSO_BASIC = c.OPT_PSO_BASIC
 OPT_PSO_PYTHON = c.OPT_PSO_PYTHON
 OPT_CAT_SWARM = c.OPT_CAT_SWARM
@@ -74,10 +71,11 @@ class SWARMPage(wx.Panel):
         # widgets
         self.paramSummary = ParameterSummaryPanel(self)
         self.optimizerMetrics = OptimizationMetricPanel(self)
-        self.notebook_settings = SettingsNotebook(self)
+        # optimizer panels generated from src/optimizers/manifests/*.json
+        self.notebook_settings = ManifestSettingsNotebook(self, OPTIMIZER_NAMES, status_cb=self.updateStatusText)
 
         boxSelect = wx.StaticBox(self, label='Select an Optimizer:', size=(300, -1))
-        optimizerTypes = ['PSO_basic', 'PSO_time_modulation', 'cat_swarm', 'sand_cat_swarm', 'chicken_swarm', 'improved_chicken_2015']
+        optimizerTypes = [mf.display_name(n) for n in OPTIMIZER_NAMES]
         self.optimizerDropDown = wx.ComboBox(boxSelect, choices=optimizerTypes, id=1,style=wx.CB_READONLY, size=(280, -1))
         self.optimizerDropDown.SetValue(optimizerTypes[0])
         self.optimizerDropDown.Bind(wx.EVT_COMBOBOX, self.optimizerDesignSelectionChange)
@@ -310,137 +308,5 @@ class SWARMPage(wx.Panel):
                                                   pName, lbArr, ubArr)
         
     def applyLoadedProjectSettings(self, PC):
-        pass
-
-    
-
-
-
-#############################################################
-#  sub-pages. move these to another file when there's time
-# 
-# ###########################################################   
-class TuningPage(wx.Panel):
-    def __init__(self, parent):
-        wx.Panel.__init__(self, parent=parent)
-        self.parent = parent
-
-
-        # all panel options
-        self.pso_basic_panel = PSO_Basic_Panel(self) # default show
-        self.pso_python_panel = PSO_Python_Panel(self)
-        self.cat_swarm_panel = Cat_Swarm_Panel(self)
-        self.sand_cat_panel = Sand_Cat_Panel(self)
-        self.chicken_swarm_panel = Chicken_Swarm_Panel(self)
-        self.chicken_swarm_2015_panel = Chicken_Swarm_2015_Panel(self)
-
-        pageSizer = wx.BoxSizer(wx.VERTICAL)
-        pageSizer.Add(self.pso_basic_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.pso_python_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.cat_swarm_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.sand_cat_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.chicken_swarm_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        pageSizer.Add(self.chicken_swarm_2015_panel, 1, wx.ALL|wx.EXPAND, border=3)
-        self.SetSizer(pageSizer)
-
-        
-        self.pso_python_panel.Hide()
-        self.cat_swarm_panel.Hide()
-        self.sand_cat_panel.Hide()
-        self.chicken_swarm_panel.Hide()
-        self.chicken_swarm_2015_panel.Hide()
-        self.pso_basic_panel.Show()
-
-    def set_optimizer_tuning_panel(self, txt):
-        if txt == "PSO_basic":
-            self.hideEverythingAndShowSinglePanel(self.pso_basic_panel)
-            optimizerName = OPT_PSO_BASIC
-        elif txt == 'PSO_time_modulation':
-            self.hideEverythingAndShowSinglePanel(self.pso_python_panel)
-            optimizerName = OPT_PSO_PYTHON
-        elif txt == 'cat_swarm':
-            self.hideEverythingAndShowSinglePanel(self.cat_swarm_panel)
-            optimizerName = OPT_CAT_SWARM      
-        elif txt == 'sand_cat_swarm':
-            self.hideEverythingAndShowSinglePanel(self.sand_cat_panel)
-            optimizerName = OPT_SAND_CAT_SWARM
-        elif txt == 'chicken_swarm':
-            self.hideEverythingAndShowSinglePanel(self.chicken_swarm_panel)
-            optimizerName = OPT_CHICKEN_SWARM      
-        elif txt == 'improved_chicken_2015':
-            self.hideEverythingAndShowSinglePanel(self.chicken_swarm_2015_panel)
-            optimizerName = OPT_CHICKEN_2015
-        else:
-            logger.error("ERROR in panel_swarm.py unknown optimizer selected")
-            logger.error(optimizerName)
-      
-        return optimizerName
-    
-    def getOptimizerInputs(self, optimizerName):
-        noError = False
-        df = None
-
-        # call the optimizer inputs from the child class
-        if optimizerName == OPT_PSO_BASIC:
-            df, noError = self.pso_basic_panel.getOptimizerInputs()
-        elif optimizerName == OPT_PSO_PYTHON:
-            df, noError = self.pso_python_panel.getOptimizerInputs()
-        elif optimizerName == OPT_CAT_SWARM:
-            df, noError = self.cat_swarm_panel.getOptimizerInputs()
-        elif optimizerName == OPT_SAND_CAT_SWARM:
-            df, noError = self.sand_cat_panel.getOptimizerInputs()
-        elif optimizerName == OPT_CHICKEN_SWARM:
-            df, noError = self.chicken_swarm_panel.getOptimizerInputs()
-        elif optimizerName == OPT_CHICKEN_2015:
-            df, noError = self.chicken_swarm_2015_panel.getOptimizerInputs()
-        else:
-            logger.error("ERROR: optimizer name not recognized in panel_SWARM. Select an option from the dropdown menu to continue!")
-
-
-        if noError == False:
-            logger.error("ERROR: error in optimizer input values. check inputs.")    
-
-
-        return df, noError
-
-
-    def hideEverythingAndShowSinglePanel(self, showPanel):
-        # hide everything
-        self.pso_basic_panel.Hide()
-        self.pso_python_panel.Hide()
-        self.cat_swarm_panel.Hide()
-        self.sand_cat_panel.Hide()
-        self.chicken_swarm_panel.Hide()
-        #show the selected panel
-        showPanel.Show()
-
-        self.Layout()
-
-
-
-class SettingsNotebook(wx.Notebook):
-    def __init__(self, parent):
-        wx.Notebook.__init__(self, parent=parent, size=(410, -1))
-        self.parent = parent #parent used for sizer layouts in level above
-
-        self.page_tuning = TuningPage(self)
-        #self.page_surrogate = SurrogatePage(self)
-
-        self.AddPage(self.page_tuning, "Optimizer Parameters")
-        
-        #unhooked here, but the code also hasn't been ported over to this version
-        #self.AddPage(self.page_surrogate, "Surrogate Model")
-        #self.AddPage(self.page_surrogate, "Help Me Choose")
-
-    def set_optimizer_tuning_panel(self, boxText):
-        optimizerName = self.page_tuning.set_optimizer_tuning_panel(boxText)
-        return optimizerName
-
-    # def set_surrogate_params_panel(self, boxText):
-    #     self.page_surrogate.set_surrogate_params_panel(boxText)
-
-    def getOptimizerInputs(self, optimizerName):
-        df, noError = self.page_tuning.getOptimizerInputs(optimizerName)
-        return df, noError
-        
-
+        # restore dropdown, boundary and parameter fields from the saved project
+        return apply_loaded_params(self, self.DC)

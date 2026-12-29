@@ -74,8 +74,15 @@ jobs:
           enable-cache: true
       - name: Sync locked environment (includes wxPython on Windows)
         run: uv sync --locked --group dev
-      - name: GUI import smoke tests
-        run: uv run --no-sync python -m pytest tests/unit/test_import_smoke.py -m "gui" -ra
+      - name: GUI import smoke + manifest panel render tests
+        run: uv run --no-sync python -m pytest tests/unit/test_import_smoke.py tests/gui_render -m "gui" -ra
+      - name: Upload panel screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel-screenshots-py${{ matrix.python }}
+          path: artifacts/panels/*.png
+          if-no-files-found: warn
 
   source-run:
     name: Channel A guard — run from source (${{ matrix.os }})

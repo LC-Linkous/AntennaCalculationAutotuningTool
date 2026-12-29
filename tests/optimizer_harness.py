@@ -63,42 +63,23 @@ CONVERGING_OPTIMIZERS = [
 ]
 
 # ---------------------------------------------------------------------------
-# GUI panel defaults, per optimizer (base-optimizer keys, no 'sm_' prefix)
+# Parameter defaults come from the manifests (src/optimizers/manifests/*.json),
+# which are also what the GUI renders. tests/unit/test_manifests.py checks the
+# manifests against what the controllers actually read.
 # ---------------------------------------------------------------------------
+from optimizers import manifests as mf  # noqa: E402
 
-_PSO_COMMON = {"num_particles": 10, "weights": [[0.7, 1.5, 0.5]], "velocity_limit": 0.3}
-_CAT_COMMON = {"num_particles": 5, "weights": 2, "velocity_limit": 1.5, "mixture_ratio": 0.02,
-               "seeking_pool": 5, "seeking_range": 0.45, "mutation_dim": 2, "self_position": True}
-_CHICKEN_COMMON = {"rooster_number": 2, "hen_number": 3, "mother_number": 2, "chick_number": 5,
-                   "generation": 70}
-
-PANEL_DEFAULTS = {
-    c.OPT_PSO_BASIC:      {**_PSO_COMMON},
-    c.OPT_PSO_PYTHON:     {**_PSO_COMMON, "time_modulus": 3},
-    c.OPT_PSO_QUANTUM:    {"num_particles": 10, "weights": [[0.7, 1.5, 0.5]], "beta": 0.5},
-    c.OPT_CAT_SWARM:      {**_CAT_COMMON},
-    c.OPT_CAT_QUANTUM:    {**_CAT_COMMON, "beta": 0.5},
-    c.OPT_SAND_CAT_SWARM: {"num_particles": 5, "weights": [[0.7, 1.5, 0.5]]},
-    c.OPT_CHICKEN_SWARM:  {**_CHICKEN_COMMON},
-    c.OPT_CHICKEN_2015:   {**_CHICKEN_COMMON, "weight_min": 0.4, "weight_max": 0.9, "c_factor": 0.4},
-    c.OPT_CHICKEN_QUANTUM: {**_CHICKEN_COMMON, "beta": 0.5, "quantum_roosters": True},
-    c.OPT_MULTI_GLODS:    {"beta": 0.9, "gamma": [1.1], "search_frequency": 2, "rad_tolerance": 1e-4},
-    c.OPT_BAYESIAN:       {"init_samples": 2, "xi": [0.01], "num_restarts": 3, "surrogate_model": 1},
-    c.OPT_GRID_SWEEP:     {"num_particles": 2, "search_selection": 1, "min_res": [0.1], "max_res": 1.1},
-    c.OPT_RANDOM_SWEEP:   {"num_particles": 2, "search_selection": 2, "min_res": [0.1], "max_res": 1.1},
-}
-
-# surrogate-model panel defaults (shared keys + model-specific)
-_SM_COMMON = {"init_samples": 1, "xi": [0.01], "num_restarts": 3}
+PANEL_DEFAULTS = {n: mf.defaults(n) for n in ALL_OPTIMIZERS}
+_SM_SEARCH = mf.defaults(mf.SURROGATE_SEARCH)
 SURROGATE_MODEL_DEFAULTS = {
-    c.SM_RADIAL_BASIS_FUNC:        {**_SM_COMMON, "rbf_kernel": "gaussian", "rbf_epsilon": 1.0},
-    c.SM_GAUSSIAN_PROCESS:         {**_SM_COMMON, "gp_noise": 1e-10, "gp_length_scale": 1.0},
-    c.SM_KRIGING:                  {**_SM_COMMON, "init_samples": 2, "k_noise": 1e-10, "k_length_scale": 1.0},
-    c.SM_POLY_REGRESSION:          {**_SM_COMMON, "pr_degree": 5},
-    c.SM_POLY_CHAOS_REGRESSION:    {**_SM_COMMON, "pc_degree": 5},
-    c.SM_KNN:                      {**_SM_COMMON, "knn_n_neighbors": 3, "knn_weights": "uniform"},
-    c.SM_DECISION_TREE_REGRESSION: {**_SM_COMMON, "dtr_max_depth": 5},
+    n: {**_SM_SEARCH, **mf.defaults(n),
+        "init_samples": max(_SM_SEARCH["init_samples"], mf.get(n).get("min_init_samples", 1))}
+    for n in ALL_SURROGATE_MODELS
 }
+# the GUI's surrogate-search defaults are tuned for real simulations; tests use
+# the analytic-function values the suite has always used
+for _n in SURROGATE_MODEL_DEFAULTS:
+    SURROGATE_MODEL_DEFAULTS[_n].update({"num_restarts": 3, "xi": 0.01})
 
 # ---------------------------------------------------------------------------
 # analytic problems (AntennaCAT objective convention: f(X, NO_OF_OUTS) -> (Flist, noError))
@@ -172,21 +153,26 @@ def build_params(name, problem="himmelblau", *, tolerance=1e-6, max_iterations=4
     if name == c.OPT_BAYESIAN:
         # Bayesian is itself model-based: it needs a model section even without a 'surrogate'
         sm = surrogate_model or c.SM_GAUSSIAN_PROCESS
-        base.update(SURROGATE_MODEL_DEFAULTS[sm])
+        base.update({k: v for k, v in SURROGATE_MODEL_DEFAULTS[sm].items()
+                     if k not in ("tolerance", "max_iterations")})
         base["sm_model_name"] = sm
         base["use_surrogate_bool"] = False
 
     if surrogate_model is not None and name != c.OPT_BAYESIAN:
         internal = internal_optimizer or c.OPT_PSO_PYTHON
-        base.update(SURROGATE_MODEL_DEFAULTS[surrogate_model])
+        # model + search params, but the BASE optimizer's tolerance/max_iterations
+        # win (the GUI's combine_first does the same)
+        base.update({k: v for k, v in SURROGATE_MODEL_DEFAULTS[surrogate_model].items()
+                     if k not in ("tolerance", "max_iterations")})
         base["sm_model_name"] = surrogate_model
         base["sm_optimizer_name"] = internal
         base["sm_init_samples"] = SURROGATE_MODEL_DEFAULTS[surrogate_model]["init_samples"]
+        for k, v in PANEL_DEFAULTS[internal].items():
+            base["sm_" + k] = v
+        # the inner solve's budget is the test's, not the internal optimizer's manifest default
         base["sm_max_iterations"] = sm_max_iterations
         base["sm_tolerance"] = sm_tolerance
         base["sm_boundary"] = boundary
-        for k, v in PANEL_DEFAULTS[internal].items():
-            base["sm_" + k] = v
         base["sm_surrogate_model"] = 0
 
     if overrides:

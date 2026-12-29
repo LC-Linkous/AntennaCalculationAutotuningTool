@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "name": "GAUSSIAN_PROCESS",
+  "display_name": "Gaussian_Process",
+  "family": "surrogate_model",
+  "legacy_id": 1,
+  "min_init_samples": 1,
+  "parameters": [
+    {
+      "key": "gp_noise",
+      "label": "GP Noise",
+      "type": "float",
+      "default": 1e-10,
+      "min": 0
+    },
+    {
+      "key": "gp_length_scale",
+      "label": "GP Length Scale",
+      "type": "float",
+      "default": 1.0,
+      "min": 0
+    }
+  ]
+}

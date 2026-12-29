@@ -470,3 +470,4 @@ class OptimizerPage(wx.Panel):
     def applyLoadedProjectSettings(self, PC):
         self.notebook_params.applyLoadedProjectSettings(PC) 
         self.notebook_summary.applyLoadedProjectSettings(PC)
+        self.notebook_optimizer.applyLoadedProjectSettings(PC)   # dropdown + fields from the saved project

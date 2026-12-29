@@ -95,3 +95,15 @@ Simulator subprocesses are managed by `simulation_integrator/process_runner.py`
 (`SimulatorProcess`, `BatchRunner`) with an injectable `popen`, so the five
 `simIntegrator_*` classes are unit-testable without any EM software
 (`test_process_runner.py`, `test_sim_integrators_headless.py`).
+
+## Threading model (Phase 4.3)
+
+`helper_func/worker.py::SerialWorker` runs queued jobs one at a time on a daemon
+thread. The shared `"simulation"` worker hosts the optimizer loop, batch runs,
+one-shot launches and kills, so the integrator state machine stays
+single-threaded and the UI stays responsive during the ANSYS startup grace.
+`OptimizerIntegrator.run()/pause()/stop()/killSimulation()` are UI-thread entry
+points that set flags and post work; `loop()` iterations execute on the worker.
+Headless drivers override `integrator.schedule` (tests/headless) and run
+synchronously; `test_optimizer_loop_runs_on_worker_thread` exercises the real
+worker path including pause/resume from the caller thread.

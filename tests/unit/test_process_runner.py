@@ -86,10 +86,10 @@ def test_terminate_is_safe_when_nothing_runs():
 
 def test_batch_runner_feeds_queue_through_schedule():
     ticks = []
-    ui_hooks.install(schedule=lambda ms, fn: ticks.append(fn))
     sp, popen = _proc()
-    br = BatchRunner(sp, lambda f: ["sim.exe", f], poll_ms=1)
+    br = BatchRunner(sp, lambda f: ["sim.exe", f], poll_ms=1, scheduler=lambda ms, fn: ticks.append(fn))
     br.run(["a.py", "b.py", "c.py"])
+    ticks.pop(0)()                              # first tick launches a.py
     assert [p.cmds[1] for p in popen.launched] == ["a.py"]
     # each tick: finish the current process, next tick launches the next file
     while ticks:

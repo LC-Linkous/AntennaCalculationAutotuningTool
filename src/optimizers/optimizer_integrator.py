@@ -13,6 +13,7 @@ import csv
 import shutil
 import datetime as _dt
 from helper_func import ui_hooks   # all UI goes through here; no wx in this module
+from helper_func import worker as _worker
 import pandas as pd
 import numpy as np
 import logging
@@ -107,7 +108,12 @@ class OptimizerIntegrator():
         # loop() re-schedules itself through this hook (ui_hooks.schedule; wx.CallLater in the GUI);
         # a headless driver (tests/headless, batch runs) replaces it with a queue
         # and pumps the loop synchronously. Signature: schedule(millis, callable).
-        self.schedule = lambda millis, fn: ui_hooks.schedule(millis, fn)
+        # Default: the shared 'simulation' SerialWorker, so loop() iterations
+        # (optimizer step, simulator launch with its 10 s grace, CSV parsing)
+        # run OFF the UI thread, one at a time. Headless drivers replace
+        # self.schedule with their own pump (tests/headless).
+        self.useWorkerThread = True
+        self.schedule = self._schedule_default
         self.DP = None # data processing obj. to be selected
 
         # default constants that will be worked into configs later
@@ -159,8 +165,15 @@ class OptimizerIntegrator():
 ####################################################
     
     #general output
+    def _schedule_default(self, millis, fn):
+        if self.useWorkerThread:
+            _worker.get_shared_worker("simulation").schedule(millis, fn)
+        else:
+            ui_hooks.schedule(millis, fn)
+
     def updateStatusText(self, t):
-        self.parent.updateStatusText(t)
+        # may be called from the worker thread: marshal to the UI (no-op headless)
+        ui_hooks.call_on_ui(self.parent.updateStatusText, t)
 
     #parsing optimizer vals into display:
     def formatOptimizerDataForDisplay(self, dataLst, paramLst):
@@ -622,10 +635,15 @@ class OptimizerIntegrator():
 
 
     def killSimulation(self):
+        # UI-thread entry point. terminate() sleeps 5 s inside SimulatorProcess,
+        # so the actual kill is posted to the worker, after any loop iteration
+        # that is currently executing there.
         self.pauseBool = True
         msg = "interrupting optimizer..."
         self.updateStatusText(msg)
+        self.schedule(0, self._killSimulationNow)
 
+    def _killSimulationNow(self):
         self.simRunningBool, noError = self.checkIfSimulationIsRunning()
         if self.simRunningBool == False:
             msg = "no simulation thread to terminate"
@@ -687,7 +705,7 @@ class OptimizerIntegrator():
             self.pauseBool = False # LAST EDIT. 
             msg = "resuming previous run"
             self.updateStatusText(msg)
-            self.loop()
+            self.schedule(0, self.loop)
             return
             
 
@@ -710,7 +728,10 @@ class OptimizerIntegrator():
                 return #looping is paused.
 
         
-        self.loop() # loop by default if none of the above conditions are hit
+        # loop by default if none of the above conditions are hit. Posted, not
+        # called: the first iteration launches the simulator (blocking grace
+        # sleeps inside SimulatorProcess) and must not run on the UI thread.
+        self.schedule(0, self.loop)
 
 
 ######################################################

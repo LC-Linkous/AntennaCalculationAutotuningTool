@@ -113,3 +113,24 @@ class OptimizerNotebook(wx.Notebook):
 
     def getDataCollectionBools(self):
         return self.page_simulation.getDataCollectionBools()
+
+    def applyLoadedProjectSettings(self, PC):
+        """Restore the optimizer page from the opened project: the family tab
+        of the saved optimizer is selected and its fields are filled."""
+        from optimizers import manifests as mf
+        name = PC.getOptimizerSelection()
+        if not name:
+            return
+        try:
+            family = mf.get(name)["family"]
+        except KeyError:
+            return
+        page = {"swarm": self.page_SWARM, "quantum": self.page_QUANTUM, "glods": self.page_GLODS,
+                "bayesian": self.page_BAYESIAN, "sweep": self.page_SWEEP}.get(family)
+        if page is None:
+            return
+        page.applyLoadedProjectSettings(PC)
+        for i in range(self.GetPageCount()):
+            if self.GetPage(i) is page:
+                self.SetSelection(i)
+                break
