@@ -1,0 +1,25 @@
+oModule.AssignLumpedPort(
+	[
+		"NAME:1",
+		"Objects:="		, ["port"],
+		"LumpedPortType:="	, "Default",
+		"DoDeembed:="		, False,
+		[
+			"NAME:Modes",
+			[
+				"NAME:Mode1",
+				"ModeNum:="		, 1,
+				"UseIntLine:="		, True,
+				[
+					"NAME:IntLine",
+					"Coordinate System:="	, "Global",
+					"Start:="		, ["-1.5 mm","0.0 mm","0.0 mm"],
+					"End:="			, ["1.5 mm","0.0 mm","1.6 mm"]
+				],
+				"AlignmentGroup:="	, 0,
+				"CharImp:="		, "Zpi",
+				"RenormImp:="		, "50ohm"
+			]
+		],
+		"Impedance:="		, "50ohm"
+	])
