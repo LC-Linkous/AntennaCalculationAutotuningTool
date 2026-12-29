@@ -6,12 +6,19 @@
 #   and several historical bugs were Windows-specific.
 #
 #   Jobs:
-#     tests        — non-GUI suite (unit / golden / baseline). On Linux, core
-#                    modules run under the temporary wx test stub (Phase 5
-#                    removes wx from core, then the stub is deleted).
+#     tests        — non-GUI suite (unit / golden / baseline / contract). Where
+#                    wxPython is not installed, core modules run under the
+#                    temporary wx test stub (Phase 5 removes wx from core,
+#                    then the stub is deleted).
 #     tests-gui    — GUI import smoke on Windows (prebuilt wxPython wheels).
 #     source-run   — Channel A guard: fresh clone + deps + `main.py --smoke`.
 #                    Any refactor that breaks F5-from-source fails here.
+#
+#   Interpreter + installer: actions/setup-python + pip. (`uv pip install
+#   --system` cannot see the uv-managed interpreter that setup-uv's
+#   python-version input installs — that was the "No system Python
+#   installation found" failure.) Move to `uv sync` once uv.lock is
+#   committed (build plan 0.1).
 ##--------------------------------------------------------------------\
 
 name: CI
@@ -34,17 +41,20 @@ jobs:
         numpy: ["2.1.*", "2.*"]
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Install test deps (core numeric stack only; wx via stub on Linux)
+      - name: Install test deps (core numeric stack only; wx via stub)
         run: |
-          uv pip install --system "numpy==${{ matrix.numpy }}" pandas matplotlib pytest
+          python -m pip install --upgrade pip
+          python -m pip install "numpy==${{ matrix.numpy }}" "pandas>=2.2,<4" "matplotlib>=3.9,<4" pytest ezdxf Pint pillow platformdirs
+      - name: Show resolved versions
+        run: python -c "import sys, numpy, pandas, matplotlib; print(sys.version); print('numpy', numpy.__version__, 'pandas', pandas.__version__, 'matplotlib', matplotlib.__version__)"
       - name: Run non-GUI test suite
-        run: pytest -m "not gui and not simsoftware and not slow" -ra
+        run: python -m pytest -m "not gui and not simsoftware and not slow" -ra
       - name: Run slow baseline (numpy latest only, to bound CI time)
         if: matrix.numpy == '2.*'
-        run: pytest -m "slow and not simsoftware" -ra
+        run: python -m pytest -m "slow and not simsoftware" -ra
 
   tests-gui:
     name: GUI import smoke (windows, py${{ matrix.python }})
@@ -55,13 +65,15 @@ jobs:
         python: ["3.12"]
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - name: Install full dependency set (prebuilt wxPython wheel on Windows)
-        run: uv pip install --system -r requirements.txt pytest
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
       - name: GUI import smoke tests
-        run: pytest tests/unit/test_import_smoke.py -m "gui" -ra
+        run: python -m pytest tests/unit/test_import_smoke.py -m "gui" -ra
 
   source-run:
     name: Channel A guard — run from source (${{ matrix.os }})
@@ -72,11 +84,13 @@ jobs:
         os: [windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install exactly what a fresh contributor installs
-        run: uv pip install --system -r requirements.txt
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
       - name: Launch main.py in smoke mode (the F5 path)
         working-directory: .
         run: python src/main.py --smoke
