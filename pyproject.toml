@@ -1,0 +1,82 @@
+##--------------------------------------------------------------------\
+#   Antenna Calculation and Autotuning Tool
+#   'pyproject.toml'
+#   Project metadata, dependencies, and tool configuration (managed with uv)
+#
+#   Phase 0 of the overhaul build plan. See docs/antennacat_overhaul_build_plan.md
+##--------------------------------------------------------------------\
+
+[project]
+name = "antennacat"
+version = "2026.2.0.dev0"
+description = "Antenna Calculation and Autotuning Tool: ML-assisted automation, evaluation, and optimization of the antenna design process using EM simulation software."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Lauren Linkous", email = "LINKOUSLC@vcu.edu" }]
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    # GUI
+    "wxPython>=4.2",
+    # numerics — ceiling <3 held until Phase 1 (numpy boundary) is complete,
+    # then this range is the tested/supported contract enforced by the CI matrix.
+    "numpy>=2.1,<3",
+    "pandas>=2.0,<4",
+    "matplotlib>=3.8",
+    # geometry / CAD import
+    "ezdxf>=1.3",
+    "dxfgrabber>=1.0",
+    "pcb-tools>=0.1.6",
+    "pcb-tools-extension>=0.9.3",
+    "cairocffi>=0.9",
+    "Pint>=0.24",
+    "pillow>=10",
+    "platformdirs>=4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.4",
+    "pre-commit>=3",
+]
+
+# NOTE: Direct-from-source execution (python src/main.py / F5 in VS Code) is a
+# permanently supported channel and requires only `uv sync` (or
+# `pip install -r requirements.txt`). The console entry point below is for the
+# installed-package channel (Phase 7) and calls the same main().
+[project.gui-scripts]
+antennacat = "main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+# ---------------------------------------------------------------------------
+# pytest — standardized test configuration (build plan §6.1)
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gui: requires a wx display (skipped automatically when wxPython/display unavailable)",
+    "simsoftware: requires installed EM simulation software (never runs in CI)",
+    "slow: long-running optimizer convergence tests",
+    "baseline: characterization tests pinning pre-overhaul behavior (Phase 0.4)",
+]
+addopts = "-ra --strict-markers"
+
+# ---------------------------------------------------------------------------
+# ruff — conservative rule set for a working research codebase (plan §0.2)
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+# pyflakes (F) + import sorting (I) only, per plan. Expand later if desired.
+select = ["F", "I"]
+ignore = [
+    "F841", # assigned-but-unused: common in research/debug code; revisit later
+]
