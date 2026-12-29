@@ -1,0 +1,82 @@
+##--------------------------------------------------------------------\
+#   AntennaCAT CI (build plan Phase 0.3)
+#
+#   Matrix: {py 3.10, 3.13} x {numpy 2.1.x, latest 2.x} x {windows, ubuntu}
+#   Windows matters: AntennaCAT is Windows-primary (EM software integration)
+#   and several historical bugs were Windows-specific.
+#
+#   Jobs:
+#     tests        — non-GUI suite (unit / golden / baseline). On Linux, core
+#                    modules run under the temporary wx test stub (Phase 5
+#                    removes wx from core, then the stub is deleted).
+#     tests-gui    — GUI import smoke on Windows (prebuilt wxPython wheels).
+#     source-run   — Channel A guard: fresh clone + deps + `main.py --smoke`.
+#                    Any refactor that breaks F5-from-source fails here.
+##--------------------------------------------------------------------\
+
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: tests (py${{ matrix.python }}, numpy ${{ matrix.numpy }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+        numpy: ["2.1.*", "2.*"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install test deps (core numeric stack only; wx via stub on Linux)
+        run: |
+          uv pip install --system "numpy==${{ matrix.numpy }}" pandas matplotlib pytest
+      - name: Run non-GUI test suite
+        run: pytest -m "not gui and not simsoftware and not slow" -ra
+      - name: Run slow baseline (numpy latest only, to bound CI time)
+        if: matrix.numpy == '2.*'
+        run: pytest -m "slow and not simsoftware" -ra
+
+  tests-gui:
+    name: GUI import smoke (windows, py${{ matrix.python }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install full dependency set (prebuilt wxPython wheel on Windows)
+        run: uv pip install --system -r requirements.txt pytest
+      - name: GUI import smoke tests
+        run: pytest tests/unit/test_import_smoke.py -m "gui" -ra
+
+  source-run:
+    name: Channel A guard — run from source (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+      - name: Install exactly what a fresh contributor installs
+        run: uv pip install --system -r requirements.txt
+      - name: Launch main.py in smoke mode (the F5 path)
+        working-directory: .
+        run: python src/main.py --smoke
